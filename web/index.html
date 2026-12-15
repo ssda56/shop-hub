@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shop Hub · FastAPI 电商交易系统与 TCC 优惠券演示台</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-10">
+    <div class="max-w-7xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h1 class="text-xl font-bold tracking-tight text-indigo-400">Shop Hub · 微服务电商演示台</h1>
+        <p class="text-xs text-slate-400 mt-0.5">FastAPI · shop_db (Alembic) · coupon-sdk TCC 锁券/核销/退券 · Transactional Outbox</p>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <a href="/docs" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">Swagger API</a>
+        <span id="health-badge" class="px-3 py-1.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">检测中...</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-6 py-6 space-y-6">
+    <nav class="flex gap-2 border-b border-slate-800 pb-3 text-xs font-medium">
+      <button data-tab="buyer" class="tab-btn px-4 py-2 rounded bg-indigo-500 text-slate-950">1. 买家商城与交易</button>
+      <button data-tab="merchant" class="tab-btn px-4 py-2 rounded bg-slate-800 text-slate-300 hover:bg-slate-700">2. 商家工作台</button>
+      <button data-tab="ops" class="tab-btn px-4 py-2 rounded bg-slate-800 text-slate-300 hover:bg-slate-700">3. Outbox 与降级观测台</button>
+    </nav>
+
+    <section id="tab-buyer" class="tab-panel rounded-xl border border-slate-800 bg-slate-900/60 p-6">
+      <h2 class="text-base font-semibold text-white">买家商城 · 逛购 / 购物车 / 优惠券试算 / 下单支付 / 售后退款</h2>
+      <p class="text-xs text-slate-400 mt-1">TODO(Phase 4): 接入一键测试买家登录、商品列表、按店结算试算、TCC 下单与断网降级开关。</p>
+    </section>
+
+    <section id="tab-merchant" class="tab-panel hidden rounded-xl border border-slate-800 bg-slate-900/60 p-6">
+      <h2 class="text-base font-semibold text-white">商家工作台 · 商品上下架与退款审批</h2>
+      <p class="text-xs text-slate-400 mt-1">TODO(Phase 4): 接入商家账号登录（shop 10001）、发布/调价补库存与审批买家退款申请。</p>
+    </section>
+
+    <section id="tab-ops" class="tab-panel hidden rounded-xl border border-slate-800 bg-slate-900/60 p-6">
+      <h2 class="text-base font-semibold text-white">架构可观测台 · Transactional Outbox 与超时关单</h2>
+      <p class="text-xs text-slate-400 mt-1">TODO(Phase 4): 实时查看 t_coupon_outbox 状态（PENDING/DONE/DEAD），支持手动触发补偿扫描。</p>
+    </section>
+  </main>
+
+  <script>
+    const buttons = document.querySelectorAll(".tab-btn");
+    const panels = document.querySelectorAll(".tab-panel");
+    buttons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.tab;
+        buttons.forEach((b) => {
+          const active = b.dataset.tab === target;
+          b.className = active
+            ? "tab-btn px-4 py-2 rounded bg-indigo-500 text-slate-950"
+            : "tab-btn px-4 py-2 rounded bg-slate-800 text-slate-300 hover:bg-slate-700";
+        });
+        panels.forEach((p) => p.classList.toggle("hidden", p.id !== `tab-${target}`));
+      });
+    });
+
+    async function checkHealth() {
+      const badge = document.getElementById("health-badge");
+      try {
+        const res = await fetch("/api/v1/health");
+        const data = await res.json();
+        badge.textContent = data.status === "ok" ? "服务正常" : "异常";
+      } catch {
+        badge.textContent = "连接失败";
+      }
+    }
+    checkHealth();
+  </script>
+</body>
+</html>

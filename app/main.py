@@ -1,0 +1,88 @@
+"""FastAPI application entrypoint and lifespan manager for Shop Hub."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from coupon_sdk import AsyncCouponClient
+from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from app.api.routes import router as api_router
+from app.core.config import get_settings
+from app.core.database import DatabaseManager
+from app.core.logging import configure_logging, get_logger
+from app.core.snowflake import SnowflakeGenerator
+from app.services.auth_service import AuthService
+from app.services.background_tasks import BackgroundSweepers
+from app.services.catalog_service import CatalogService
+from app.services.order_service import OrderService
+
+logger = get_logger(__name__)
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Manage DB pool, shared AsyncCouponClient, and in-process background sweepers."""
+    configure_logging()
+    settings = get_settings()
+
+    db = DatabaseManager(settings)
+    coupon_client = AsyncCouponClient(
+        base_url=settings.coupon_base_url,
+        timeout=settings.coupon_timeout_seconds,
+        max_retries=settings.coupon_max_retries,
+    )
+    id_gen = SnowflakeGenerator(
+        datacenter_id=settings.snowflake_datacenter_id,
+        worker_id=settings.snowflake_worker_id,
+    )
+    sweepers = BackgroundSweepers(db, coupon_client, settings)
+
+    app.state.settings = settings
+    app.state.db = db
+    app.state.coupon_client = coupon_client
+    app.state.auth_service = AuthService(settings)
+    app.state.catalog_service = CatalogService()
+    app.state.order_service = OrderService(coupon_client, id_gen, settings)
+    app.state.sweepers = sweepers
+
+    await sweepers.start()
+    logger.info(
+        "shop_hub_started",
+        env=settings.app_env,
+        coupon_base_url=settings.coupon_base_url,
+    )
+    yield
+
+    await sweepers.stop()
+    await coupon_client.aclose()
+    await db.close()
+    logger.info("shop_hub_stopped")
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(
+        title="Shop Hub",
+        version="0.1.0",
+        description=(
+            "FastAPI E-Commerce Backend with TCC Coupon Integration (coupon-sdk) "
+            "and Transactional Outbox"
+        ),
+        lifespan=lifespan,
+    )
+    app.include_router(api_router)
+
+    if WEB_DIR.exists():
+        app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
+
+        @app.get("/", include_in_schema=False)
+        async def dashboard_index() -> FileResponse:
+            return FileResponse(WEB_DIR / "index.html")
+
+    return app
+
+
+app = create_app()
