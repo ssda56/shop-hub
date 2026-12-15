@@ -52,8 +52,6 @@ async def register(
         return await request.app.state.auth_service.register(session, req)
     except AuthConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except NotImplementedError as exc:
-        raise HTTPException(status_code=501, detail=str(exc)) from exc
 
 
 @router.post("/auth/login", response_model=AuthTokenResponse)
@@ -66,8 +64,6 @@ async def login(
         return await request.app.state.auth_service.login(session, req)
     except AuthError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
-    except NotImplementedError as exc:
-        raise HTTPException(status_code=501, detail=str(exc)) from exc
 
 
 @router.get("/products", response_model=list[ProductResponse])
@@ -77,13 +73,10 @@ async def list_products(
     shop_number: Annotated[str | None, Query(pattern=POSITIVE_ID_PATTERN)] = None,
     keyword: str | None = Query(default=None, max_length=64),
 ) -> list[ProductResponse]:
-    try:
-        shop_id = int(shop_number) if shop_number is not None else None
-        return await request.app.state.catalog_service.list_products(
-            session, shop_number=shop_id, keyword=keyword
-        )
-    except NotImplementedError as exc:
-        raise HTTPException(status_code=501, detail=str(exc)) from exc
+    shop_id = int(shop_number) if shop_number is not None else None
+    return await request.app.state.catalog_service.list_products(
+        session, shop_number=shop_id, keyword=keyword
+    )
 
 
 @router.post("/merchant/products", response_model=ProductResponse, status_code=201)
@@ -94,12 +87,9 @@ async def merchant_create_product(
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> ProductResponse:
     assert merchant.shop_number is not None
-    try:
-        return await request.app.state.catalog_service.create_product(
-            session, shop_number=merchant.shop_number, req=req
-        )
-    except NotImplementedError as exc:
-        raise HTTPException(status_code=501, detail=str(exc)) from exc
+    return await request.app.state.catalog_service.create_product(
+        session, shop_number=merchant.shop_number, req=req
+    )
 
 
 @router.patch("/merchant/products/{product_id}", response_model=ProductResponse)
@@ -119,8 +109,6 @@ async def merchant_update_product(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ForbiddenActionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except NotImplementedError as exc:
-        raise HTTPException(status_code=501, detail=str(exc)) from exc
 
 
 @router.get("/cart", response_model=list[CartItemResponse])
@@ -129,10 +117,7 @@ async def list_cart(
     user: Annotated[TokenPayload, Depends(get_current_user)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> list[CartItemResponse]:
-    try:
-        return await request.app.state.catalog_service.list_cart(session, user_id=user.user_id)
-    except NotImplementedError as exc:
-        raise HTTPException(status_code=501, detail=str(exc)) from exc
+    return await request.app.state.catalog_service.list_cart(session, user_id=user.user_id)
 
 
 @router.put("/cart/items", response_model=CartItemResponse)
@@ -148,8 +133,21 @@ async def upsert_cart_item(
         )
     except ResourceNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except NotImplementedError as exc:
-        raise HTTPException(status_code=501, detail=str(exc)) from exc
+
+
+@router.delete("/cart/items/{product_id}", status_code=204)
+async def remove_cart_item(
+    product_id: PositivePathId,
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> None:
+    try:
+        await request.app.state.catalog_service.remove_cart_item(
+            session, user_id=user.user_id, product_id=int(product_id)
+        )
+    except ResourceNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.get("/addresses", response_model=list[AddressResponse])
@@ -158,10 +156,7 @@ async def list_addresses(
     user: Annotated[TokenPayload, Depends(get_current_user)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> list[AddressResponse]:
-    try:
-        return await request.app.state.catalog_service.list_addresses(session, user_id=user.user_id)
-    except NotImplementedError as exc:
-        raise HTTPException(status_code=501, detail=str(exc)) from exc
+    return await request.app.state.catalog_service.list_addresses(session, user_id=user.user_id)
 
 
 @router.post("/addresses", response_model=AddressResponse, status_code=201)
@@ -171,12 +166,24 @@ async def create_address(
     user: Annotated[TokenPayload, Depends(get_current_user)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> AddressResponse:
+    return await request.app.state.catalog_service.create_address(
+        session, user_id=user.user_id, req=req
+    )
+
+
+@router.put("/addresses/{address_id}/default", response_model=AddressResponse)
+async def set_default_address(
+    address_id: PositivePathId,
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> AddressResponse:
     try:
-        return await request.app.state.catalog_service.create_address(
-            session, user_id=user.user_id, req=req
+        return await request.app.state.catalog_service.set_default_address(
+            session, user_id=user.user_id, address_id=int(address_id)
         )
-    except NotImplementedError as exc:
-        raise HTTPException(status_code=501, detail=str(exc)) from exc
+    except ResourceNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.post("/checkout/preview", response_model=CheckoutPreviewResponse)
@@ -192,8 +199,6 @@ async def preview_checkout(
         )
     except OrderConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except NotImplementedError as exc:
-        raise HTTPException(status_code=501, detail=str(exc)) from exc
 
 
 @router.post("/orders", response_model=OrderResponse, status_code=201)
@@ -212,8 +217,18 @@ async def create_order(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except CouponDegradeRequiredError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except NotImplementedError as exc:
-        raise HTTPException(status_code=501, detail=str(exc)) from exc
+
+
+@router.get("/orders", response_model=list[OrderResponse])
+async def list_orders(
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[OrderResponse]:
+    return await request.app.state.order_service.list_orders(
+        session, user_id=user.user_id, limit=limit
+    )
 
 
 @router.post("/orders/{order_id}/pay", response_model=OrderResponse)
@@ -229,8 +244,6 @@ async def pay_order(
         )
     except OrderConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except NotImplementedError as exc:
-        raise HTTPException(status_code=501, detail=str(exc)) from exc
 
 
 @router.post("/orders/{order_id}/cancel", response_model=OrderResponse)
@@ -246,8 +259,6 @@ async def cancel_order(
         )
     except OrderConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except NotImplementedError as exc:
-        raise HTTPException(status_code=501, detail=str(exc)) from exc
 
 
 @router.post("/orders/{order_id}/refund", response_model=RefundResponse, status_code=201)
@@ -264,8 +275,19 @@ async def request_refund(
         )
     except OrderConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except NotImplementedError as exc:
-        raise HTTPException(status_code=501, detail=str(exc)) from exc
+
+
+@router.get("/merchant/refunds", response_model=list[RefundResponse])
+async def list_merchant_refunds(
+    request: Request,
+    merchant: Annotated[TokenPayload, Depends(require_merchant)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[RefundResponse]:
+    assert merchant.shop_number is not None
+    return await request.app.state.order_service.list_merchant_refunds(
+        session, merchant_shop_number=merchant.shop_number, limit=limit
+    )
 
 
 @router.post("/merchant/refunds/{refund_id}/decide", response_model=RefundResponse)
@@ -286,18 +308,15 @@ async def merchant_decide_refund(
         )
     except OrderConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except NotImplementedError as exc:
-        raise HTTPException(status_code=501, detail=str(exc)) from exc
 
 
 @router.get("/ops/outbox", response_model=list[OutboxEventResponse])
-async def list_outbox_events(request: Request) -> list[OutboxEventResponse]:
-    """Observability endpoint for the Transactional Outbox dashboard panel.
-
-    TODO(phase-4): Query recent `t_coupon_outbox` rows ordered by `id DESC LIMIT 50`.
-    """
-    _ = request
-    return []
+async def list_outbox_events(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> list[OutboxEventResponse]:
+    """Observability endpoint for the Transactional Outbox dashboard panel."""
+    return await request.app.state.sweepers.list_outbox_events(session, limit=50)
 
 
 @router.post("/ops/sweep-now")

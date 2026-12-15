@@ -1,22 +1,34 @@
 """Order checkout, TCC coupon orchestration, deadlock-free stock deduction, and refunds."""
 
-from coupon_sdk import AsyncCouponClient
+from datetime import timedelta
+from decimal import ROUND_HALF_UP, Decimal
+from typing import TypedDict
+
+from coupon_sdk import AsyncCouponClient, CouponConflictError, CouponUnavailableError
+from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.logging import get_logger
 from app.core.snowflake import SnowflakeGenerator
+from app.models import Address, CartItem, CouponOutbox, Order, OrderItem, Product, Refund
+from app.models.base import now_mysql_naive
 from app.schemas import (
+    CheckoutCouponOption,
     CheckoutPreviewRequest,
     CheckoutPreviewResponse,
     OrderCreateRequest,
+    OrderItemResponse,
     OrderResponse,
     RefundCreateRequest,
     RefundDecisionRequest,
     RefundResponse,
 )
+from app.services.outbox import dispatch_outbox_event
 
 logger = get_logger(__name__)
+CENT = Decimal("0.01")
 
 
 class OrderConflictError(RuntimeError):
@@ -25,6 +37,18 @@ class OrderConflictError(RuntimeError):
 
 class CouponDegradeRequiredError(RuntimeError):
     """Raised when coupon-hub is unavailable and `allow_coupon_degrade` is False."""
+
+
+class _ItemSnapshot(TypedDict):
+    product_id: int
+    title: str
+    unit_price: Decimal
+    quantity: int
+    subtotal: Decimal
+
+
+def _money(value: Decimal) -> Decimal:
+    return value.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 class OrderService:
@@ -43,13 +67,47 @@ class OrderService:
     async def preview_checkout(
         self, session: AsyncSession, *, user_id: int, req: CheckoutPreviewRequest
     ) -> CheckoutPreviewResponse:
-        """Compute live cart total for `shop_number` and preview usable coupons via coupon-sdk.
-
-        TODO(phase-3): Fetch selected cart items, compute original_amount, call
-            `self._coupons.preview()`, and gracefully degrade on `CouponUnavailableError`.
-        """
-        logger.info("order_preview_skeleton", user_id=user_id, shop_number=req.shop_number)
-        raise NotImplementedError("OrderService.preview_checkout() will be implemented in Phase 3")
+        """Compute the live cart total for a shop and preview usable coupons."""
+        shop_number = int(req.shop_number)
+        rows = await self._load_cart_items(
+            session, user_id=user_id, shop_number=shop_number, product_ids=req.product_ids
+        )
+        _snapshots, original_amount = self._snapshot_items(rows)
+        try:
+            preview = await self._coupons.preview(str(user_id), str(shop_number), original_amount)
+        except CouponUnavailableError:
+            logger.warning(
+                "checkout_preview_coupon_unavailable",
+                user_id=user_id,
+                shop_number=shop_number,
+            )
+            return CheckoutPreviewResponse(
+                shop_number=str(shop_number),
+                original_amount=original_amount,
+                coupon_service_available=False,
+                degraded_hint="coupon service unavailable; checkout proceeds at original price",
+                available_coupons=[],
+                best_coupon_id=None,
+                payable_amount=original_amount,
+            )
+        options = [
+            CheckoutCouponOption(
+                coupon_id=coupon.coupon_id,
+                template_id=coupon.template_id,
+                discount_amount=coupon.discount_amount,
+                payable_amount=coupon.payable_amount,
+            )
+            for coupon in preview.available_coupons
+        ]
+        return CheckoutPreviewResponse(
+            shop_number=str(shop_number),
+            original_amount=original_amount,
+            coupon_service_available=True,
+            degraded_hint=None,
+            available_coupons=options,
+            best_coupon_id=preview.best_coupon_id,
+            payable_amount=preview.payable_amount,
+        )
 
     async def create_order(
         self,
@@ -59,56 +117,294 @@ class OrderService:
         idempotency_key: str,
         req: OrderCreateRequest,
     ) -> OrderResponse:
-        """Create an order with DB idempotency, TCC coupon lock, and deadlock-free stock deduction.
-
-        TODO(phase-3):
-            1. Check existing `(user_id, idempotency_key)` in `t_order`.
-            2. Generate Snowflake `order_id`; lock coupon via `coupon_sdk.lock()` if requested
-               (handle `CouponConflictError` -> 409, `CouponUnavailableError` -> degrade or 503).
-            3. Inside one MySQL transaction: sort items by `product_id ASC`, run optimistic-lock
-               `UPDATE t_product SET stock = stock - :qty WHERE id = :pid AND stock >= :qty`,
-               insert `t_order` + `t_order_item` (with immutable snapshots), clear cart items.
-            4. On local DB failure after remote lock: immediately call `coupon_sdk.release()`.
-        """
-        logger.info(
-            "order_create_skeleton",
-            user_id=user_id,
-            shop_number=req.shop_number,
-            idempotency_key=idempotency_key,
+        """Create an order with DB idempotency, TCC coupon lock, and optimistic stock deduction."""
+        existing = await session.scalar(
+            select(Order).where(Order.user_id == user_id, Order.idempotency_key == idempotency_key)
         )
-        raise NotImplementedError("OrderService.create_order() will be implemented in Phase 3")
+        if existing is not None:
+            return await self._order_to_response(session, existing)
+        shop_number = int(req.shop_number)
+        rows = await self._load_cart_items(
+            session, user_id=user_id, shop_number=shop_number, product_ids=req.product_ids
+        )
+        snapshots, original_amount = self._snapshot_items(rows)
+        address = await session.get(Address, int(req.address_id))
+        if address is None or address.user_id != user_id:
+            raise OrderConflictError("shipping address not found")
+        shipping_snapshot = {
+            "address_id": str(address.id),
+            "receiver_name": address.receiver_name,
+            "phone": address.phone,
+            "province": address.province,
+            "city": address.city,
+            "detail": address.detail,
+        }
+        order_id = self._id_gen.next_id()
+        coupon_id = int(req.coupon_id) if req.coupon_id is not None else None
+        discount_amount = Decimal("0.00")
+        coupon_degraded = False
+        coupon_locked = False
+        if coupon_id is not None:
+            try:
+                preview = await self._coupons.preview(
+                    str(user_id), str(shop_number), original_amount
+                )
+            except CouponUnavailableError as exc:
+                if not req.allow_coupon_degrade:
+                    raise CouponDegradeRequiredError(
+                        "coupon service unavailable; retry or allow coupon degrade"
+                    ) from exc
+                coupon_degraded = True
+                coupon_id = None
+                logger.warning(
+                    "order_create_coupon_preview_degraded",
+                    user_id=user_id,
+                    shop_number=shop_number,
+                )
+            else:
+                option = next(
+                    (
+                        item
+                        for item in preview.available_coupons
+                        if item.coupon_id == str(coupon_id)
+                    ),
+                    None,
+                )
+                if option is None:
+                    raise OrderConflictError("selected coupon is not usable for this order")
+                discount_amount = _money(option.discount_amount)
+                try:
+                    await self._coupons.lock(
+                        str(user_id), str(coupon_id), str(order_id), original_amount
+                    )
+                except CouponConflictError as exc:
+                    raise OrderConflictError(f"coupon conflict: {exc}") from exc
+                except CouponUnavailableError as exc:
+                    if not req.allow_coupon_degrade:
+                        raise CouponDegradeRequiredError(
+                            "coupon service unavailable; retry or allow coupon degrade"
+                        ) from exc
+                    coupon_degraded = True
+                    coupon_id = None
+                    discount_amount = Decimal("0.00")
+                    logger.warning(
+                        "order_create_coupon_lock_degraded",
+                        user_id=user_id,
+                        shop_number=shop_number,
+                    )
+                else:
+                    coupon_locked = True
+        payable_amount = _money(original_amount - discount_amount)
+        now = now_mysql_naive()
+        expires_at = now + timedelta(minutes=self._settings.order_expire_minutes)
+        purchased_ids = [snapshot["product_id"] for snapshot in snapshots]
+        await session.rollback()
+        try:
+            for snapshot in sorted(snapshots, key=lambda item: item["product_id"]):
+                result = await session.execute(
+                    update(Product)
+                    .where(
+                        Product.id == snapshot["product_id"],
+                        Product.shop_number == shop_number,
+                        Product.status == 1,
+                        Product.stock >= snapshot["quantity"],
+                    )
+                    .values(stock=Product.stock - snapshot["quantity"])
+                )
+                if getattr(result, "rowcount", 0) != 1:
+                    raise OrderConflictError(
+                        f"insufficient stock for product {snapshot['product_id']}"
+                    )
+            order = Order(
+                id=order_id,
+                user_id=user_id,
+                shop_number=shop_number,
+                idempotency_key=idempotency_key,
+                status="CREATED",
+                original_amount=original_amount,
+                discount_amount=discount_amount,
+                payable_amount=payable_amount,
+                coupon_id=coupon_id,
+                coupon_degraded=coupon_degraded,
+                shipping_snapshot=shipping_snapshot,
+                expires_at=expires_at,
+            )
+            session.add(order)
+            session.add_all(
+                [
+                    OrderItem(
+                        order_id=order_id,
+                        product_id=snapshot["product_id"],
+                        title_snapshot=snapshot["title"],
+                        unit_price_snapshot=snapshot["unit_price"],
+                        quantity=snapshot["quantity"],
+                        subtotal=snapshot["subtotal"],
+                    )
+                    for snapshot in snapshots
+                ]
+            )
+            await session.execute(
+                delete(CartItem).where(
+                    CartItem.user_id == user_id, CartItem.product_id.in_(purchased_ids)
+                )
+            )
+            await session.commit()
+        except IntegrityError:
+            await session.rollback()
+            if coupon_locked and coupon_id is not None:
+                await self._release_coupon_safely(
+                    user_id=user_id, coupon_id=coupon_id, order_id=order_id
+                )
+            existing = await session.scalar(
+                select(Order).where(
+                    Order.user_id == user_id, Order.idempotency_key == idempotency_key
+                )
+            )
+            if existing is not None:
+                return await self._order_to_response(session, existing)
+            raise OrderConflictError("order idempotency key already in use") from None
+        except Exception:
+            await session.rollback()
+            if coupon_locked and coupon_id is not None:
+                await self._release_coupon_safely(
+                    user_id=user_id, coupon_id=coupon_id, order_id=order_id
+                )
+            raise
+        persisted_order = await session.get(Order, order_id, populate_existing=True)
+        if persisted_order is None:
+            raise OrderConflictError("order was not persisted")
+        logger.info(
+            "order_created",
+            order_id=order_id,
+            user_id=user_id,
+            shop_number=shop_number,
+            coupon_degraded=coupon_degraded,
+        )
+        return await self._order_to_response(session, persisted_order)
 
     async def pay_order(
         self, session: AsyncSession, *, user_id: int, order_id: int
     ) -> OrderResponse:
-        """Mark a non-expired `CREATED` order as `PAID`, write REDEEM outbox, and eagerly dispatch.
-
-        TODO(phase-3): Single ACID transaction updates `t_order` + inserts `t_coupon_outbox`
-            (`action='REDEEM'`), then eagerly calls `coupon_sdk.redeem()`.
-        """
-        logger.info("order_pay_skeleton", user_id=user_id, order_id=order_id)
-        raise NotImplementedError("OrderService.pay_order() will be implemented in Phase 3")
+        """Mark a non-expired `CREATED` order `PAID` with a REDEEM outbox, then dispatch eagerly."""
+        now = now_mysql_naive()
+        outbox_id: int | None = None
+        try:
+            order = await session.get(Order, order_id)
+            if order is None or order.user_id != user_id:
+                raise OrderConflictError("order not found")
+            if order.status != "CREATED":
+                raise OrderConflictError(f"order cannot be paid in status {order.status}")
+            if order.expires_at <= now:
+                raise OrderConflictError("order has expired")
+            order.status = "PAID"
+            order.paid_at = now
+            order.updated_at = now
+            if order.coupon_id is not None:
+                outbox = CouponOutbox(
+                    order_id=order.id,
+                    user_id=user_id,
+                    coupon_id=order.coupon_id,
+                    action="REDEEM",
+                )
+                session.add(outbox)
+                await session.flush()
+                outbox_id = outbox.id
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
+        if outbox_id is not None:
+            await self._dispatch_eagerly(session, outbox_id)
+        order = await session.get(Order, order_id, populate_existing=True)
+        if order is None:
+            raise OrderConflictError("order not found")
+        logger.info("order_paid", order_id=order_id, user_id=user_id)
+        return await self._order_to_response(session, order)
 
     async def cancel_order(
         self, session: AsyncSession, *, user_id: int, order_id: int
     ) -> OrderResponse:
-        """Cancel a `CREATED` order, restore SKU stock, write RELEASE outbox, and eagerly dispatch.
-
-        TODO(phase-3): Single ACID transaction updates `t_order` -> `CANCELLED`, restores
-            `t_product.stock`, inserts `t_coupon_outbox(action='RELEASE')`, then eagerly releases.
-        """
-        logger.info("order_cancel_skeleton", user_id=user_id, order_id=order_id)
-        raise NotImplementedError("OrderService.cancel_order() will be implemented in Phase 3")
+        """Cancel a `CREATED` order, restore SKU stock, write a RELEASE outbox, then dispatch."""
+        now = now_mysql_naive()
+        outbox_id: int | None = None
+        try:
+            order = await session.get(Order, order_id)
+            if order is None or order.user_id != user_id:
+                raise OrderConflictError("order not found")
+            if order.status != "CREATED":
+                raise OrderConflictError(f"order cannot be cancelled in status {order.status}")
+            items = (
+                await session.scalars(select(OrderItem).where(OrderItem.order_id == order_id))
+            ).all()
+            for item in items:
+                await session.execute(
+                    update(Product)
+                    .where(Product.id == item.product_id)
+                    .values(stock=Product.stock + item.quantity)
+                )
+            order.status = "CANCELLED"
+            order.closed_at = now
+            order.updated_at = now
+            if order.coupon_id is not None:
+                outbox = CouponOutbox(
+                    order_id=order.id,
+                    user_id=user_id,
+                    coupon_id=order.coupon_id,
+                    action="RELEASE",
+                )
+                session.add(outbox)
+                await session.flush()
+                outbox_id = outbox.id
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
+        if outbox_id is not None:
+            await self._dispatch_eagerly(session, outbox_id)
+        order = await session.get(Order, order_id, populate_existing=True)
+        if order is None:
+            raise OrderConflictError("order not found")
+        logger.info("order_cancelled", order_id=order_id, user_id=user_id)
+        return await self._order_to_response(session, order)
 
     async def request_refund(
         self, session: AsyncSession, *, user_id: int, order_id: int, req: RefundCreateRequest
     ) -> RefundResponse:
-        """Submit buyer refund for a `PAID` order (refunds `payable_amount`, coupon not returned).
-
-        TODO(phase-3): Transition `t_order` `PAID -> REFUND_REQUESTED` and create `t_refund`.
-        """
-        logger.info("order_refund_request_skeleton", user_id=user_id, order_id=order_id)
-        raise NotImplementedError("OrderService.request_refund() will be implemented in Phase 3")
+        """Submit a buyer refund for a `PAID` order (refunds `payable_amount` only)."""
+        try:
+            order = await session.get(Order, order_id)
+            if order is None or order.user_id != user_id:
+                raise OrderConflictError("order not found")
+            if order.status != "PAID":
+                raise OrderConflictError(
+                    f"refund is only available for PAID orders (current: {order.status})"
+                )
+            existing = await session.scalar(select(Refund.id).where(Refund.order_id == order_id))
+            if existing is not None:
+                raise OrderConflictError("refund already requested for this order")
+            now = now_mysql_naive()
+            order.status = "REFUND_REQUESTED"
+            order.updated_at = now
+            refund = Refund(
+                order_id=order_id,
+                user_id=user_id,
+                shop_number=order.shop_number,
+                refund_amount=order.payable_amount,
+                reason=req.reason,
+                status="PENDING",
+            )
+            session.add(refund)
+            await session.flush()
+            refund_id = refund.id
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
+        persisted_refund = await session.get(Refund, refund_id, populate_existing=True)
+        if persisted_refund is None:
+            raise OrderConflictError("refund was not persisted")
+        logger.info("refund_requested", refund_id=refund_id, order_id=order_id)
+        return self._build_refund_response(persisted_refund)
 
     async def decide_refund(
         self,
@@ -118,14 +414,207 @@ class OrderService:
         refund_id: int,
         req: RefundDecisionRequest,
     ) -> RefundResponse:
-        """Merchant approves (restores stock, marks `REFUNDED`) or rejects (`PAID`) a refund.
-
-        TODO(phase-3): Enforce `refund.shop_number == merchant_shop_number` and update atomically.
-        """
+        """Merchant approves (restores stock, marks `REFUNDED`) or rejects (`PAID`) a refund."""
+        try:
+            refund = await session.get(Refund, refund_id)
+            if refund is None:
+                raise OrderConflictError("refund not found")
+            if refund.shop_number != merchant_shop_number:
+                raise OrderConflictError("refund does not belong to this merchant")
+            if refund.status != "PENDING":
+                raise OrderConflictError(f"refund already {refund.status}")
+            order = await session.get(Order, refund.order_id)
+            if order is None or order.status != "REFUND_REQUESTED":
+                raise OrderConflictError("order is not awaiting a refund decision")
+            now = now_mysql_naive()
+            refund.merchant_note = req.merchant_note or None
+            refund.updated_at = now
+            order.updated_at = now
+            if req.approve:
+                items = (
+                    await session.scalars(select(OrderItem).where(OrderItem.order_id == order.id))
+                ).all()
+                for item in items:
+                    await session.execute(
+                        update(Product)
+                        .where(Product.id == item.product_id)
+                        .values(stock=Product.stock + item.quantity)
+                    )
+                refund.status = "REFUNDED"
+                order.status = "REFUNDED"
+                order.closed_at = now
+            else:
+                refund.status = "REJECTED"
+                order.status = "PAID"
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
+        refund = await session.get(Refund, refund_id, populate_existing=True)
+        if refund is None:
+            raise OrderConflictError("refund not found")
         logger.info(
-            "order_refund_decide_skeleton",
-            shop_number=merchant_shop_number,
+            "refund_decided",
             refund_id=refund_id,
-            approve=req.approve,
+            approved=req.approve,
+            shop_number=merchant_shop_number,
         )
-        raise NotImplementedError("OrderService.decide_refund() will be implemented in Phase 3")
+        return self._build_refund_response(refund)
+
+    async def list_orders(
+        self, session: AsyncSession, *, user_id: int, limit: int = 50
+    ) -> list[OrderResponse]:
+        """Return the buyer's most recent orders with immutable line-item snapshots."""
+        orders = (
+            await session.scalars(
+                select(Order).where(Order.user_id == user_id).order_by(Order.id.desc()).limit(limit)
+            )
+        ).all()
+        if not orders:
+            return []
+        order_ids = [order.id for order in orders]
+        items = (
+            await session.scalars(
+                select(OrderItem)
+                .where(OrderItem.order_id.in_(order_ids))
+                .order_by(OrderItem.id.asc())
+            )
+        ).all()
+        grouped: dict[int, list[OrderItem]] = {}
+        for item in items:
+            grouped.setdefault(item.order_id, []).append(item)
+        return [self._build_order_response(order, grouped.get(order.id, [])) for order in orders]
+
+    async def list_merchant_refunds(
+        self, session: AsyncSession, *, merchant_shop_number: int, limit: int = 50
+    ) -> list[RefundResponse]:
+        """Return pending refund requests scoped to the merchant's shop."""
+        refunds = (
+            await session.scalars(
+                select(Refund)
+                .where(
+                    Refund.shop_number == merchant_shop_number,
+                    Refund.status == "PENDING",
+                )
+                .order_by(Refund.id.desc())
+                .limit(limit)
+            )
+        ).all()
+        return [self._build_refund_response(refund) for refund in refunds]
+
+    async def _load_cart_items(
+        self,
+        session: AsyncSession,
+        *,
+        user_id: int,
+        shop_number: int,
+        product_ids: list[str] | None,
+    ) -> list[tuple[CartItem, Product]]:
+        stmt = (
+            select(CartItem, Product)
+            .join(Product, Product.id == CartItem.product_id)
+            .where(
+                CartItem.user_id == user_id,
+                CartItem.shop_number == shop_number,
+                Product.shop_number == shop_number,
+                Product.status == 1,
+            )
+        )
+        if product_ids:
+            stmt = stmt.where(CartItem.product_id.in_([int(pid) for pid in product_ids]))
+        stmt = stmt.order_by(Product.id.asc())
+        rows = (await session.execute(stmt)).all()
+        if not rows:
+            raise OrderConflictError("no purchasable cart items for this shop")
+        if product_ids:
+            returned = {int(product.id) for _cart, product in rows}
+            missing = [int(pid) for pid in product_ids if int(pid) not in returned]
+            if missing:
+                raise OrderConflictError(f"selected products are not in the cart: {missing}")
+        return [(row[0], row[1]) for row in rows]
+
+    def _snapshot_items(
+        self, rows: list[tuple[CartItem, Product]]
+    ) -> tuple[list[_ItemSnapshot], Decimal]:
+        snapshots: list[_ItemSnapshot] = []
+        original_amount = Decimal("0.00")
+        for cart, product in rows:
+            subtotal = _money(product.price * cart.quantity)
+            original_amount += subtotal
+            snapshots.append(
+                _ItemSnapshot(
+                    product_id=product.id,
+                    title=product.title,
+                    unit_price=product.price,
+                    quantity=cart.quantity,
+                    subtotal=subtotal,
+                )
+            )
+        return snapshots, _money(original_amount)
+
+    async def _order_to_response(self, session: AsyncSession, order: Order) -> OrderResponse:
+        items = (
+            await session.scalars(
+                select(OrderItem).where(OrderItem.order_id == order.id).order_by(OrderItem.id.asc())
+            )
+        ).all()
+        return self._build_order_response(order, list(items))
+
+    @staticmethod
+    def _build_order_response(order: Order, items: list[OrderItem]) -> OrderResponse:
+        return OrderResponse(
+            order_id=str(order.id),
+            user_id=str(order.user_id),
+            shop_number=str(order.shop_number),
+            status=order.status,
+            original_amount=order.original_amount,
+            discount_amount=order.discount_amount,
+            payable_amount=order.payable_amount,
+            coupon_id=str(order.coupon_id) if order.coupon_id is not None else None,
+            coupon_degraded=order.coupon_degraded,
+            shipping_snapshot=order.shipping_snapshot,
+            expires_at=order.expires_at,
+            paid_at=order.paid_at,
+            closed_at=order.closed_at,
+            items=[
+                OrderItemResponse(
+                    product_id=str(item.product_id),
+                    title_snapshot=item.title_snapshot,
+                    unit_price_snapshot=item.unit_price_snapshot,
+                    quantity=item.quantity,
+                    subtotal=item.subtotal,
+                )
+                for item in items
+            ],
+        )
+
+    @staticmethod
+    def _build_refund_response(refund: Refund) -> RefundResponse:
+        return RefundResponse(
+            refund_id=str(refund.id),
+            order_id=str(refund.order_id),
+            user_id=str(refund.user_id),
+            shop_number=str(refund.shop_number),
+            refund_amount=refund.refund_amount,
+            reason=refund.reason,
+            status=refund.status,
+            merchant_note=refund.merchant_note,
+        )
+
+    async def _dispatch_eagerly(self, session: AsyncSession, event_id: int) -> None:
+        try:
+            await dispatch_outbox_event(session, self._coupons, self._settings, event_id=event_id)
+        except Exception:
+            await session.rollback()
+            logger.exception("coupon_outbox_eager_dispatch_failed", event_id=event_id)
+
+    async def _release_coupon_safely(self, *, user_id: int, coupon_id: int, order_id: int) -> None:
+        try:
+            await self._coupons.release(str(user_id), str(coupon_id), str(order_id))
+        except Exception:
+            logger.exception(
+                "coupon_release_after_local_failure_failed",
+                user_id=user_id,
+                coupon_id=coupon_id,
+                order_id=order_id,
+            )

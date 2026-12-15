@@ -2,14 +2,22 @@
 
 import asyncio
 from contextlib import suppress
+from datetime import datetime
 
 from coupon_sdk import AsyncCouponClient
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.database import DatabaseManager
 from app.core.logging import get_logger
+from app.models import CouponOutbox, Order, OrderItem, Product
+from app.models.base import now_mysql_naive
+from app.schemas import OutboxEventResponse
+from app.services.outbox import dispatch_outbox_event
 
 logger = get_logger(__name__)
+BATCH_SIZE = 100
 
 
 class BackgroundSweepers:
@@ -50,20 +58,143 @@ class BackgroundSweepers:
         logger.info("shop_background_sweepers_stopped")
 
     async def sweep_expired_orders_once(self) -> int:
-        """Close expired `CREATED` orders, restore SKU stock, and insert `RELEASE` outbox events.
-
-        TODO(phase-3): Cursor-paginated batch scan (`status='CREATED' AND expires_at < NOW()`),
-            atomic close + stock restore + `t_coupon_outbox` insert.
-        """
-        return 0
+        """Close expired `CREATED` orders, restore SKU stock, and write `RELEASE` outbox events."""
+        now = now_mysql_naive()
+        last_id = 0
+        closed_count = 0
+        while True:
+            async with self._db.sessionmaker() as session:
+                order_ids = list(
+                    (
+                        await session.scalars(
+                            select(Order.id)
+                            .where(
+                                Order.id > last_id,
+                                Order.status == "CREATED",
+                                Order.expires_at <= now,
+                            )
+                            .order_by(Order.id.asc())
+                            .limit(BATCH_SIZE)
+                        )
+                    ).all()
+                )
+            if not order_ids:
+                break
+            for order_id in order_ids:
+                if await self._close_expired_order(order_id, now):
+                    closed_count += 1
+            last_id = order_ids[-1]
+            if len(order_ids) < BATCH_SIZE:
+                break
+        if closed_count:
+            logger.info("expired_orders_closed", count=closed_count)
+        return closed_count
 
     async def dispatch_outbox_once(self) -> int:
-        """Dispatch due `PENDING` outbox events via `AsyncCouponClient` with exponential backoff.
+        """Dispatch due `PENDING` outbox events with exponential backoff until DONE/DEAD."""
+        dispatched = 0
+        last_id = 0
+        while True:
+            now = now_mysql_naive()
+            async with self._db.sessionmaker() as session:
+                event_ids = list(
+                    (
+                        await session.scalars(
+                            select(CouponOutbox.id)
+                            .where(
+                                CouponOutbox.id > last_id,
+                                CouponOutbox.status == "PENDING",
+                                CouponOutbox.next_retry_at <= now,
+                            )
+                            .order_by(CouponOutbox.id.asc())
+                            .limit(BATCH_SIZE)
+                        )
+                    ).all()
+                )
+            if not event_ids:
+                break
+            for event_id in event_ids:
+                async with self._db.sessionmaker() as session:
+                    try:
+                        if await dispatch_outbox_event(
+                            session, self._coupons, self._settings, event_id=event_id
+                        ):
+                            dispatched += 1
+                    except Exception:
+                        await session.rollback()
+                        logger.exception("outbox_event_dispatch_failed", event_id=event_id)
+            last_id = event_ids[-1]
+            if len(event_ids) < BATCH_SIZE:
+                break
+        return dispatched
 
-        TODO(phase-3): Scan `t_coupon_outbox WHERE status='PENDING' AND next_retry_at <= NOW()`,
-            call `redeem`/`release`, mark `DONE` on success or backoff / `DEAD` after max_retries.
-        """
-        return 0
+    async def list_outbox_events(
+        self, session: AsyncSession, *, limit: int = 50
+    ) -> list[OutboxEventResponse]:
+        """Return the most recent outbox events for the ops observability endpoint."""
+        events = (
+            await session.scalars(
+                select(CouponOutbox).order_by(CouponOutbox.id.desc()).limit(limit)
+            )
+        ).all()
+        return [
+            OutboxEventResponse(
+                id=str(event.id),
+                order_id=str(event.order_id),
+                user_id=str(event.user_id),
+                coupon_id=str(event.coupon_id),
+                action=event.action,
+                status=event.status,
+                retry_count=event.retry_count,
+                next_retry_at=event.next_retry_at,
+                last_error=event.last_error,
+            )
+            for event in events
+        ]
+
+    async def _close_expired_order(self, order_id: int, now: datetime) -> bool:
+        async with self._db.sessionmaker() as session:
+            outbox_id: int | None = None
+            try:
+                order = await session.get(Order, order_id)
+                if order is None or order.status != "CREATED" or order.expires_at > now:
+                    return False
+                items = (
+                    await session.scalars(select(OrderItem).where(OrderItem.order_id == order_id))
+                ).all()
+                for item in items:
+                    await session.execute(
+                        update(Product)
+                        .where(Product.id == item.product_id)
+                        .values(stock=Product.stock + item.quantity)
+                    )
+                order.status = "TIMEOUT_CLOSED"
+                order.closed_at = now
+                order.updated_at = now
+                if order.coupon_id is not None:
+                    outbox = CouponOutbox(
+                        order_id=order.id,
+                        user_id=order.user_id,
+                        coupon_id=order.coupon_id,
+                        action="RELEASE",
+                    )
+                    session.add(outbox)
+                    await session.flush()
+                    outbox_id = outbox.id
+                await session.commit()
+            except Exception:
+                await session.rollback()
+                logger.exception("expired_order_close_failed", order_id=order_id)
+                return False
+            if outbox_id is not None:
+                try:
+                    await dispatch_outbox_event(
+                        session, self._coupons, self._settings, event_id=outbox_id
+                    )
+                except Exception:
+                    await session.rollback()
+                    logger.exception("expired_order_outbox_dispatch_failed", order_id=order_id)
+        return True
 
     async def _timeout_loop(self) -> None:
         interval = self._settings.timeout_sweep_interval_seconds
