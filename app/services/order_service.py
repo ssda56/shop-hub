@@ -590,6 +590,7 @@ class OrderService:
             coupon_service_available=coupon_hub_available,
             degraded_orders=degraded_orders,
             outbox_counts=outbox_counts,
+            coupon_public_url=self._settings.resolved_coupon_public_url,
         )
 
     async def _probe_coupon_hub_health(self) -> bool:

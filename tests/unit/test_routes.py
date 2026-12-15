@@ -303,9 +303,34 @@ async def test_ops_status_reports_health_and_degradation_counters(
         assert body["coupon_service_available"] is True
         assert body["degraded_orders"] == 1
         assert body["outbox_counts"] == {"PENDING": 1, "DONE": 1, "DEAD": 1}
+        assert body["coupon_public_url"] == "http://127.0.0.1:8001"
 
         stub.fail_paths.add("/health")
         degraded = await client.get("/api/v1/ops/status")
         assert degraded.status_code == 200
         assert degraded.json()["coupon_hub_available"] is False
         assert degraded.json()["degraded_orders"] == 1
+
+
+async def test_ops_status_exposes_configured_coupon_public_url(
+    session_factory: async_sessionmaker[AsyncSession],
+    sqlite_engine: AsyncEngine,
+    test_settings: Settings,
+) -> None:
+    settings = test_settings.model_copy(
+        update={"coupon_public_url": "https://coupon.thejobpolicy.dev"}
+    )
+    app = _build_app(session_factory, sqlite_engine, settings)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/api/v1/ops/status")
+        assert response.status_code == 200
+        body = response.json()
+        assert body["coupon_public_url"] == "https://coupon.thejobpolicy.dev"
+        for legacy_field in (
+            "coupon_hub_available",
+            "coupon_service_available",
+            "degraded_orders",
+            "outbox_counts",
+        ):
+            assert legacy_field in body

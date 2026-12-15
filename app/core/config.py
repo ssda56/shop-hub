@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlparse
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -34,6 +35,8 @@ class Settings(BaseSettings):
 
     # Upstream coupon-hub via coupon-sdk
     coupon_base_url: str = "http://127.0.0.1:8001"
+    # Browser-facing address for the coupon-center jump; falls back to coupon_base_url
+    coupon_public_url: str | None = None
     coupon_timeout_seconds: float = 3.0
     coupon_max_retries: int = 2
 
@@ -62,6 +65,25 @@ class Settings(BaseSettings):
             raise ValueError("shop-hub may only target the 'shop_db' database")
         return value
 
+    @field_validator("coupon_public_url", mode="before")
+    @classmethod
+    def validate_coupon_public_url(cls, value: object) -> str | None:
+        """Normalize the browser-facing URL and reject non-HTTP protocols."""
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError("coupon_public_url must be a string")
+        candidate = value.strip().rstrip("/")
+        if not candidate:
+            return None
+        parsed = urlparse(candidate)
+        if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+            raise ValueError("coupon_public_url must be an http:// or https:// URL")
+        if any(ord(character) < 0x20 or ord(character) == 0x7F for character in candidate):
+            raise ValueError("coupon_public_url must not contain control characters")
+        remainder = candidate.split("://", 1)[1]
+        return f"{parsed.scheme.lower()}://{remainder}"
+
     @field_validator(
         "order_expire_minutes",
         "timeout_sweep_interval_seconds",
@@ -75,6 +97,13 @@ class Settings(BaseSettings):
         if value <= 0:
             raise ValueError("configuration intervals and limits must be positive")
         return value
+
+    @property
+    def resolved_coupon_public_url(self) -> str:
+        """Return the browser-facing coupon URL, defaulting to the internal base URL."""
+        if self.coupon_public_url:
+            return self.coupon_public_url
+        return self.coupon_base_url.rstrip("/")
 
     def build_mysql_url(self, db_name: str | None = None) -> URL:
         """Build an asyncmy SQLAlchemy URL safely without password interpolation."""

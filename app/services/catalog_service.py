@@ -1,6 +1,9 @@
 """Product catalog (merchant-isolated), shopping cart, and shipping address service."""
 
+import re
+from collections.abc import Iterable
 from decimal import ROUND_HALF_UP, Decimal
+from typing import NamedTuple
 
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.exc import IntegrityError
@@ -21,6 +24,24 @@ from app.schemas import (
 
 logger = get_logger(__name__)
 CENT = Decimal("0.01")
+MAX_SEARCH_UNITS = 24
+_MIN_ALNUM_TOKEN_LENGTH = 2
+_CJK_RUN_PATTERN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+")
+_ALNUM_TOKEN_PATTERN = re.compile(r"[a-z0-9]+")
+_SEARCH_SYNONYMS: dict[str, tuple[str, ...]] = {
+    "拓展": ("扩展",),
+    "扩展": ("拓展",),
+    "充电头": ("充电器",),
+    "充电器": ("充电头",),
+    "音响": ("音箱",),
+    "音箱": ("音响",),
+    "显示屏": ("显示器",),
+    "显示器": ("显示屏",),
+    "type-c": ("usb-c",),
+    "usb-c": ("type-c",),
+    "笔记本": ("电脑",),
+    "电脑": ("笔记本",),
+}
 
 
 class ResourceNotFoundError(RuntimeError):
@@ -37,6 +58,85 @@ def _money(value: Decimal) -> Decimal:
 
 def _escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+class _SearchPlan(NamedTuple):
+    phrase: str
+    tokens: tuple[str, ...]
+    bigrams: tuple[str, ...]
+    chars: tuple[str, ...]
+    synonyms: tuple[str, ...]
+    units: tuple[str, ...]
+
+
+def _unique_terms(values: Iterable[str]) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(value for value in values if value))
+
+
+def _has_searchable_characters(value: str) -> bool:
+    return bool(_CJK_RUN_PATTERN.search(value) or _ALNUM_TOKEN_PATTERN.search(value))
+
+
+def _build_search_plan(keyword: str) -> _SearchPlan:
+    """Split a keyword into runs, CJK chars/bigrams, alphanumeric tokens, and synonyms."""
+    normalized = keyword.strip().lower()
+    phrase = normalized if _has_searchable_characters(normalized) else ""
+    tokens = _unique_terms(
+        token
+        for token in _ALNUM_TOKEN_PATTERN.findall(normalized)
+        if len(token) >= _MIN_ALNUM_TOKEN_LENGTH
+    )
+    chars: list[str] = []
+    bigrams: list[str] = []
+    for run in _CJK_RUN_PATTERN.findall(normalized):
+        chars.extend(run)
+        bigrams.extend(run[index : index + 2] for index in range(len(run) - 1))
+    unique_chars = _unique_terms(chars)
+    unique_bigrams = _unique_terms(bigrams)
+    base_terms = (phrase, *tokens, *unique_bigrams, *unique_chars)
+    synonyms = _unique_terms(
+        synonym
+        for term in base_terms
+        for synonym in _SEARCH_SYNONYMS.get(term, ())
+        if synonym != term
+    )
+    units = _unique_terms((phrase, *synonyms, *tokens, *unique_bigrams, *unique_chars))
+    return _SearchPlan(
+        phrase=phrase,
+        tokens=tokens,
+        bigrams=unique_bigrams,
+        chars=unique_chars,
+        synonyms=synonyms,
+        units=units[:MAX_SEARCH_UNITS],
+    )
+
+
+def _search_score(product: Product, plan: _SearchPlan) -> int:
+    """Weight exact phrase, synonym, token, bigram, and single-character matches."""
+    title = (product.title or "").lower()
+    description = (product.description or "").lower()
+    score = 0
+    if plan.phrase:
+        if plan.phrase in title:
+            score += 100
+        if plan.phrase in description:
+            score += 45
+    for synonym in plan.synonyms:
+        if synonym in title:
+            score += 70
+        if synonym in description:
+            score += 35
+    for term in (*plan.tokens, *plan.bigrams):
+        if term in title:
+            score += 20
+        if term in description:
+            score += 8
+    for char in plan.chars:
+        if char in title:
+            score += 10
+        if char in description:
+            score += 3
+    return score
 
 
 def _product_response(product: Product) -> ProductResponse:
@@ -87,15 +187,25 @@ class CatalogService:
         if shop_number is not None:
             stmt = stmt.where(Product.shop_number == shop_number)
         if keyword is not None and keyword.strip():
-            pattern = f"%{_escape_like(keyword.strip())}%"
-            stmt = stmt.where(
-                or_(
-                    Product.title.like(pattern, escape="\\"),
-                    Product.description.like(pattern, escape="\\"),
+            plan = _build_search_plan(keyword.strip())
+            if not plan.units:
+                return []
+            conditions = [
+                condition
+                for unit in plan.units
+                for condition in (
+                    Product.title.like(f"%{_escape_like(unit)}%", escape="\\"),
+                    Product.description.like(f"%{_escape_like(unit)}%", escape="\\"),
                 )
+            ]
+            products = (await session.scalars(stmt.where(or_(*conditions)))).all()
+            scored = [(product, _search_score(product, plan)) for product in products]
+            ranked = sorted(
+                (item for item in scored if item[1] > 0),
+                key=lambda item: (-item[1], -item[0].id),
             )
-        stmt = stmt.order_by(Product.id.desc())
-        products = (await session.scalars(stmt)).all()
+            return [_product_response(product) for product, _score in ranked]
+        products = (await session.scalars(stmt.order_by(Product.id.desc()))).all()
         return [_product_response(product) for product in products]
 
     async def list_merchant_products(

@@ -38,3 +38,29 @@ def test_coupon_sdk_is_importable_and_isolated() -> None:
 def test_web_index_forbids_innerhtml() -> None:
     html = (REPO_ROOT / "web" / "index.html").read_text(encoding="utf-8")
     assert "innerHTML" not in html
+
+
+def test_coupon_public_url_validation_and_normalization() -> None:
+    https = Settings(coupon_public_url="  https://coupon.thejobpolicy.dev/  ")
+    assert https.coupon_public_url == "https://coupon.thejobpolicy.dev"
+    assert https.resolved_coupon_public_url == "https://coupon.thejobpolicy.dev"
+
+    http = Settings(coupon_public_url="http://127.0.0.1:8001/")
+    assert http.resolved_coupon_public_url == "http://127.0.0.1:8001"
+
+    for invalid in (
+        "javascript:alert(1)",
+        "ftp://coupon.example.com",
+        "coupon.example.com",
+        "https://",
+    ):
+        with pytest.raises(ValueError, match="http"):
+            Settings(coupon_public_url=invalid)
+
+    for blank in ("", "   "):
+        assert Settings(coupon_public_url=blank).coupon_public_url is None
+
+
+def test_resolved_coupon_public_url_falls_back_to_base_url() -> None:
+    cfg = Settings(coupon_public_url=None, coupon_base_url="http://127.0.0.1:8001/")
+    assert cfg.resolved_coupon_public_url == "http://127.0.0.1:8001"

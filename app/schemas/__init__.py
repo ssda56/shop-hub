@@ -198,3 +198,4 @@ class OpsStatusResponse(BaseModel):
     coupon_service_available: bool
     degraded_orders: int
     outbox_counts: dict[str, int]
+    coupon_public_url: str

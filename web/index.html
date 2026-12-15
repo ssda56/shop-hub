@@ -123,7 +123,7 @@
           <span class="inline-flex items-center gap-1 rounded-full bg-dealSoft px-3 py-1 text-xs font-semibold text-deal">满减券联动活动 · 去优惠券中心领券</span>
           <h1 class="mt-3 text-2xl font-bold text-ink sm:text-3xl">好物满减，优惠券一键联动</h1>
           <p class="mt-2 text-sm text-muted">从 coupon-hub 领取优惠券，结算试算自动展示可用券与推荐最优券。</p>
-          <button id="coupon-center-btn" type="button" class="mt-4 rounded-full bg-deal px-5 py-2.5 text-sm font-semibold text-white token-transition hover:bg-[#CC2A30]">去优惠券中心领券</button>
+          <a id="coupon-center-btn" href="#" target="_blank" rel="noopener noreferrer" class="mt-4 inline-block rounded-full bg-deal px-5 py-2.5 text-sm font-semibold text-white token-transition hover:bg-[#CC2A30]">去优惠券中心领券</a>
         </div>
         <div class="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-[#DCE6FF]"></div>
         <div class="pointer-events-none absolute -bottom-16 right-24 h-40 w-40 rounded-full bg-[#FFE4E6]"></div>
@@ -134,7 +134,10 @@
           <h2 class="text-xl font-bold text-ink">精选商品</h2>
           <p id="product-count" class="mt-1 text-sm text-muted">正在加载商品…</p>
         </div>
-        <div id="product-filter-hint" class="text-xs text-muted"></div>
+        <div class="flex items-center gap-3">
+          <div id="product-filter-hint" class="text-xs text-muted"></div>
+          <button id="search-clear-btn" type="button" class="hidden rounded-full border border-line px-3 py-1 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand">清空搜索</button>
+        </div>
       </div>
       <div id="product-grid" class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4"></div>
       <div id="product-empty" class="hidden rounded-2xl border border-dashed border-line p-10 text-center text-sm text-muted">暂无商品，请确认已执行演示种子脚本。</div>
@@ -363,6 +366,7 @@
         refunds: [],
         outbox: [],
         ops: null,
+        couponPublicUrl: "",
         searchKeyword: "",
         previews: {},
         selectedCoupons: {},
@@ -756,6 +760,19 @@
           .then(renderOrders);
       }
 
+      function isHttpUrl(value) {
+        return typeof value === "string" && /^https?:\/\//.test(value.trim());
+      }
+
+      function applyCouponPublicUrl(value) {
+        if (!isHttpUrl(value)) {
+          return false;
+        }
+        state.couponPublicUrl = value.trim();
+        byId("coupon-center-btn").setAttribute("href", state.couponPublicUrl);
+        return true;
+      }
+
       function loadOps() {
         return Promise.all([
           api("/api/v1/ops/status", { auth: false }),
@@ -764,6 +781,7 @@
           .then(function (results) {
             state.ops = results[0];
             state.outbox = results[1] || [];
+            applyCouponPublicUrl(state.ops && state.ops.coupon_public_url);
             renderHealth(state.ops);
             renderOps();
           })
@@ -821,9 +839,15 @@
         const grid = byId("product-grid");
         clearNode(grid);
         const products = state.products || [];
+        const keyword = state.searchKeyword;
         byId("product-count").textContent = products.length ? "共 " + products.length + " 件上架商品" : "暂无上架商品";
-        byId("product-empty").classList.toggle("hidden", products.length > 0);
-        byId("product-filter-hint").textContent = state.searchKeyword ? "关键词：" + state.searchKeyword : "";
+        const empty = byId("product-empty");
+        empty.classList.toggle("hidden", products.length > 0);
+        empty.textContent = keyword && products.length === 0
+          ? "未找到与「" + keyword + "」相关的商品，换个关键词试试。"
+          : "暂无商品，请确认已执行演示种子脚本。";
+        byId("product-filter-hint").textContent = keyword ? "关键词：" + keyword : "";
+        byId("search-clear-btn").classList.toggle("hidden", !keyword);
         products.forEach(function (product) {
           const card = createEl("article", "group flex flex-col overflow-hidden rounded-2xl border border-line bg-white soft-shadow token-transition hover:-translate-y-0.5");
           const cover = createEl("div", "relative flex h-44 items-center justify-center bg-surface");
@@ -1750,6 +1774,11 @@
             loadProducts();
           }
         });
+        byId("search-clear-btn").addEventListener("click", function () {
+          byId("search-input").value = "";
+          state.searchKeyword = "";
+          loadProducts();
+        });
         document.querySelectorAll(".view-tab").forEach(function (button) {
           button.addEventListener("click", function () { switchView(button.dataset.view); });
         });
@@ -1782,8 +1811,28 @@
         byId("merchant-products-refresh").addEventListener("click", function () { loadMerchantProducts(); });
         byId("outbox-refresh-btn").addEventListener("click", function () { loadOps(); });
         byId("sweep-now-btn").addEventListener("click", sweepNow);
-        byId("coupon-center-btn").addEventListener("click", function () {
-          showToast("请前往 coupon-hub 演示台领取优惠券", "info");
+        byId("coupon-center-btn").addEventListener("click", async function (event) {
+          if (state.couponPublicUrl) {
+            return;
+          }
+          event.preventDefault();
+          const link = event.currentTarget;
+          link.setAttribute("aria-busy", "true");
+          try {
+            const status = await api("/api/v1/ops/status", { auth: false });
+            if (!applyCouponPublicUrl(status && status.coupon_public_url)) {
+              showToast("暂时无法获取优惠券中心地址，请稍后重试", "error");
+              return;
+            }
+            const opened = window.open(state.couponPublicUrl, "_blank", "noopener,noreferrer");
+            if (!opened) {
+              showToast("浏览器拦截了新窗口，请再点击一次按钮", "warning");
+            }
+          } catch (error) {
+            showToast("优惠券中心跳转失败：" + error.message, "error");
+          } finally {
+            link.removeAttribute("aria-busy");
+          }
         });
         document.addEventListener("keydown", function (event) {
           if (event.key === "Escape") {
