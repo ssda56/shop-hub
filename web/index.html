@@ -233,7 +233,7 @@
             </div>
             <div class="flex min-h-[420px] min-w-0 flex-col rounded-xl border border-line bg-white">
               <div id="merchant-chat-header" class="border-b border-line px-4 py-3 text-sm font-semibold text-ink">请选择买家会话</div>
-              <div id="merchant-chat-messages" class="scrollbar-thin flex-1 space-y-3 overflow-y-auto px-4 py-3" style="max-height: 340px;"></div>
+              <div id="merchant-chat-messages" class="scrollbar-thin flex-1 space-y-3 overflow-y-auto overflow-x-hidden px-4 py-3" style="max-height: 340px;"></div>
               <div id="merchant-chat-form-wrap" class="hidden border-t border-line p-3">
                 <form id="merchant-chat-form" class="flex items-center gap-2">
                   <input id="merchant-chat-input" type="text" maxlength="1000" placeholder="输入回复，Enter 发送…" class="w-full rounded-full border border-line px-4 py-2 text-sm text-ink outline-none focus:border-brand" autocomplete="off" />
@@ -346,7 +346,7 @@
       </div>
       <div class="flex min-w-0 flex-1 flex-col rounded-2xl border border-line">
         <div id="buyer-chat-header" class="border-b border-line px-4 py-3 text-sm font-semibold text-ink">请选择会话</div>
-        <div id="buyer-chat-messages" class="scrollbar-thin flex-1 space-y-3 overflow-y-auto px-4 py-3"></div>
+        <div id="buyer-chat-messages" class="scrollbar-thin flex-1 space-y-3 overflow-y-auto overflow-x-hidden px-4 py-3"></div>
         <div id="buyer-chat-order-wrap" class="hidden px-4 pb-2">
           <button id="buyer-chat-order-btn" type="button" class="w-full rounded-full border border-line px-3 py-2 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-60">发送此订单卡片</button>
         </div>
@@ -1472,7 +1472,7 @@
       }
 
       function buildChatOrderCard(snapshot) {
-        const card = createEl("div", "rounded-xl border border-line bg-white p-3 text-ink");
+        const card = createEl("div", "w-full max-w-xs rounded-xl border border-line bg-white p-3 text-ink");
         const top = createEl("div", "flex flex-wrap items-center justify-between gap-2");
         top.appendChild(createEl("div", "text-sm font-semibold text-ink", "订单 #" + String(snapshot.order_id || "")));
         if (snapshot.status) {
@@ -1492,14 +1492,14 @@
 
       function buildChatMessageNode(message) {
         const mine = state.user && String(message.sender_id) === String(state.user.user_id);
-        const row = createEl("div", "flex " + (mine ? "justify-end" : "justify-start"));
-        const column = createEl("div", "max-w-[85%] space-y-1");
+        const row = createEl("div", "flex w-full " + (mine ? "justify-end" : "justify-start"));
+        const column = createEl("div", "flex min-w-0 max-w-[85%] flex-col space-y-1 " + (mine ? "items-end" : "items-start"));
         if (message.msg_type === "ORDER_CARD" && message.order_snapshot) {
           column.appendChild(buildChatOrderCard(message.order_snapshot));
         } else {
-          column.appendChild(createEl("div", "whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm " + (mine ? "bg-brand text-white" : "bg-surface text-ink"), message.content));
+          column.appendChild(createEl("div", "w-fit max-w-full whitespace-pre-wrap break-words [overflow-wrap:anywhere] rounded-2xl px-3.5 py-2 text-sm leading-relaxed " + (mine ? "bg-brand text-white" : "bg-surface text-ink"), message.content));
         }
-        column.appendChild(createEl("div", "text-[10px] text-muted " + (mine ? "text-right" : ""), chatSenderLabel(message) + " · " + formatChatTimestamp(message.created_at)));
+        column.appendChild(createEl("div", "text-[10px] text-muted", chatSenderLabel(message) + " · " + formatChatTimestamp(message.created_at)));
         row.appendChild(column);
         return row;
       }
