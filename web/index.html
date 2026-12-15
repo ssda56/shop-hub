@@ -354,6 +354,8 @@
         selectedCoupons: {},
         allowDegrade: {},
         selectedAddressId: null,
+        checkoutPending: {},
+        idempotencyKeys: {},
         editingProductId: null,
       };
 
@@ -552,6 +554,13 @@
         state.user = user;
         localStorage.setItem(TOKEN_KEY, token);
         localStorage.setItem(USER_KEY, JSON.stringify(user));
+        state.previews = {};
+        state.selectedCoupons = {};
+        state.allowDegrade = {};
+        state.selectedAddressId = null;
+        state.checkoutPending = {};
+        state.idempotencyKeys = {};
+        resetProductForm();
         renderAuthState();
       }
 
@@ -618,6 +627,8 @@
         state.selectedCoupons = {};
         state.allowDegrade = {};
         state.selectedAddressId = null;
+        state.checkoutPending = {};
+        state.idempotencyKeys = {};
         renderCart();
         renderAddressOptions();
         renderOrders();
@@ -1219,9 +1230,12 @@
           renderCart();
           previewForShop(shopNumber, items);
         });
-        const submit = createEl("button", "flex-1 rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white token-transition hover:bg-brandHover", "提交订单");
+        const pending = Boolean(state.checkoutPending[shopNumber]);
+        const submitClasses = "flex-1 rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white token-transition hover:bg-brandHover";
+        const submit = createEl("button", submitClasses + (pending ? " cursor-not-allowed opacity-60" : ""), pending ? "提交中…" : "提交订单");
         submit.type = "button";
-        submit.addEventListener("click", function () { checkoutShop(shopNumber, items); });
+        submit.disabled = pending;
+        submit.addEventListener("click", function () { checkoutShop(shopNumber, items, submit); });
         actions.appendChild(retry);
         actions.appendChild(submit);
         card.appendChild(actions);
@@ -1292,6 +1306,7 @@
           });
           showToast("已加入购物车", "success");
           delete state.previews[String(product.shop_number)];
+          delete state.idempotencyKeys[String(product.shop_number)];
           await loadCart();
           openCart();
           await loadPreviews();
@@ -1311,6 +1326,7 @@
             });
           }
           delete state.previews[String(item.shop_number)];
+          delete state.idempotencyKeys[String(item.shop_number)];
           await loadCart();
           await loadPreviews();
         } catch (error) {
@@ -1325,10 +1341,13 @@
         return "idem-" + Date.now() + "-" + Math.random().toString(16).slice(2);
       }
 
-      async function checkoutShop(shopNumber, items) {
+      async function checkoutShop(shopNumber, items, submitButton) {
         if (!state.token) {
           openAuthModal("login");
           showToast("请先登录买家账号", "warning");
+          return;
+        }
+        if (state.checkoutPending[shopNumber]) {
           return;
         }
         const addressId = state.selectedAddressId;
@@ -1336,36 +1355,58 @@
           showToast("请先选择或新增收货地址", "warning");
           return;
         }
-        let preview = state.previews[shopNumber];
-        if (!preview) {
-          await previewForShop(shopNumber, items);
-          preview = state.previews[shopNumber];
+        state.checkoutPending[shopNumber] = true;
+        if (submitButton) {
+          submitButton.disabled = true;
+          submitButton.textContent = "提交中…";
+          submitButton.classList.add("cursor-not-allowed", "opacity-60");
         }
-        let couponId = null;
-        if (preview && preview.coupon_service_available) {
-          const selected = state.selectedCoupons[shopNumber];
-          couponId = selected === undefined ? preview.best_coupon_id || null : selected || null;
-        }
-        const payload = {
-          shop_number: String(shopNumber),
-          address_id: String(addressId),
-          product_ids: items.map(function (item) { return String(item.product_id); }),
-          coupon_id: couponId,
-          allow_coupon_degrade: Boolean(state.allowDegrade[shopNumber]),
-        };
         try {
+          let preview = state.previews[shopNumber];
+          if (!preview) {
+            await previewForShop(shopNumber, items);
+            preview = state.previews[shopNumber];
+          }
+          if (preview && !preview.coupon_service_available && !state.allowDegrade[shopNumber]) {
+            showToast("请先勾选「允许按原价降级下单」", "warning");
+            return;
+          }
+          let couponId = null;
+          if (preview && preview.coupon_service_available) {
+            const selected = state.selectedCoupons[shopNumber];
+            couponId = selected === undefined ? preview.best_coupon_id || null : selected || null;
+          }
+          const payload = {
+            shop_number: String(shopNumber),
+            address_id: String(addressId),
+            product_ids: items.map(function (item) { return String(item.product_id); }),
+            coupon_id: couponId,
+            allow_coupon_degrade: Boolean(state.allowDegrade[shopNumber]),
+          };
+          if (!state.idempotencyKeys[shopNumber]) {
+            state.idempotencyKeys[shopNumber] = makeIdempotencyKey();
+          }
           const order = await api("/api/v1/orders", {
             method: "POST",
-            headers: { "Idempotency-Key": makeIdempotencyKey() },
+            headers: { "Idempotency-Key": state.idempotencyKeys[shopNumber] },
             body: payload,
           });
           showToast("下单成功，订单号 " + order.order_id, "success");
           delete state.previews[shopNumber];
           delete state.selectedCoupons[shopNumber];
+          delete state.idempotencyKeys[shopNumber];
           await Promise.allSettled([loadCart(), loadOrders(), loadProducts(), loadOps()]);
           closeCart();
         } catch (error) {
           showToast("下单失败：" + error.message, error.status === 503 ? "warning" : "error");
+        } finally {
+          delete state.checkoutPending[shopNumber];
+          if (submitButton) {
+            submitButton.disabled = false;
+            submitButton.textContent = "提交订单";
+            submitButton.classList.remove("cursor-not-allowed", "opacity-60");
+          }
+          renderCart();
         }
       }
 

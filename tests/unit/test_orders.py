@@ -835,3 +835,25 @@ async def test_bad_request_coupon_error_marks_outbox_dead(
         assert event.status == "DEAD"
         assert event.retry_count == 1
         assert event.last_error is not None
+
+
+async def test_create_order_marks_degraded_when_coupon_hub_offline_and_degrade_allowed(
+    session_factory: async_sessionmaker[AsyncSession], test_settings: Settings
+) -> None:
+    buyer_id, address_id, _product_id = await _seed_buyer_with_cart(session_factory)
+    stub = CouponStub()
+    stub.fail_paths.add("/health")
+    service = _service(stub, test_settings)
+    async with session_factory() as session:
+        order = await service.create_order(
+            session,
+            user_id=buyer_id,
+            idempotency_key="idem-preoffline-001",
+            req=_order_req(address_id, allow_degrade=True),
+        )
+        assert order.coupon_degraded is True
+        assert order.coupon_id is None
+        assert order.payable_amount == Decimal("200.00")
+        status = await service.ops_status(session)
+        assert status.coupon_hub_available is False
+        assert status.degraded_orders == 1

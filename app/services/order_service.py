@@ -196,6 +196,12 @@ class OrderService:
                     )
                 else:
                     coupon_locked = True
+        if (
+            req.coupon_id is None
+            and req.allow_coupon_degrade
+            and not await self._probe_coupon_hub_health()
+        ):
+            coupon_degraded = True
         payable_amount = _money(original_amount - discount_amount)
         now = now_mysql_naive()
         expires_at = now + timedelta(minutes=self._settings.order_expire_minutes)
