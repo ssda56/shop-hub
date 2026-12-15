@@ -182,3 +182,10 @@ class OutboxEventResponse(BaseModel):
     retry_count: int
     next_retry_at: datetime
     last_error: str | None = None
+
+
+class OpsStatusResponse(BaseModel):
+    coupon_hub_available: bool
+    coupon_service_available: bool
+    degraded_orders: int
+    outbox_counts: dict[str, int]

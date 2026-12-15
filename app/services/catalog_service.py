@@ -97,6 +97,19 @@ class CatalogService:
         products = (await session.scalars(stmt)).all()
         return [_product_response(product) for product in products]
 
+    async def list_merchant_products(
+        self, session: AsyncSession, *, shop_number: int
+    ) -> list[ProductResponse]:
+        """List every product owned by the merchant, including inactive listings."""
+        products = (
+            await session.scalars(
+                select(Product)
+                .where(Product.shop_number == shop_number)
+                .order_by(Product.id.desc())
+            )
+        ).all()
+        return [_product_response(product) for product in products]
+
     async def create_product(
         self, session: AsyncSession, *, shop_number: int, req: ProductCreateRequest
     ) -> ProductResponse:

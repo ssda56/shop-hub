@@ -17,6 +17,7 @@ from app.schemas import (
     CheckoutPreviewRequest,
     CheckoutPreviewResponse,
     LoginRequest,
+    OpsStatusResponse,
     OrderCreateRequest,
     OrderResponse,
     OutboxEventResponse,
@@ -89,6 +90,18 @@ async def merchant_create_product(
     assert merchant.shop_number is not None
     return await request.app.state.catalog_service.create_product(
         session, shop_number=merchant.shop_number, req=req
+    )
+
+
+@router.get("/merchant/products", response_model=list[ProductResponse])
+async def list_merchant_products(
+    request: Request,
+    merchant: Annotated[TokenPayload, Depends(require_merchant)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> list[ProductResponse]:
+    assert merchant.shop_number is not None
+    return await request.app.state.catalog_service.list_merchant_products(
+        session, shop_number=merchant.shop_number
     )
 
 
@@ -308,6 +321,15 @@ async def merchant_decide_refund(
         )
     except OrderConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.get("/ops/status", response_model=OpsStatusResponse)
+async def ops_status(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> OpsStatusResponse:
+    """Probe coupon-hub health and aggregate degraded orders and outbox counters."""
+    return await request.app.state.order_service.ops_status(session)
 
 
 @router.get("/ops/outbox", response_model=list[OutboxEventResponse])

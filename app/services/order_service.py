@@ -1,11 +1,12 @@
 """Order checkout, TCC coupon orchestration, deadlock-free stock deduction, and refunds."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
-from typing import TypedDict
+from typing import NoReturn, TypedDict
 
+import httpx
 from coupon_sdk import AsyncCouponClient, CouponConflictError, CouponUnavailableError
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,6 +19,7 @@ from app.schemas import (
     CheckoutCouponOption,
     CheckoutPreviewRequest,
     CheckoutPreviewResponse,
+    OpsStatusResponse,
     OrderCreateRequest,
     OrderItemResponse,
     OrderResponse,
@@ -25,7 +27,7 @@ from app.schemas import (
     RefundDecisionRequest,
     RefundResponse,
 )
-from app.services.outbox import dispatch_outbox_event
+from app.services.outbox import dispatch_outbox_event, outbox_initial_retry_at
 
 logger = get_logger(__name__)
 CENT = Decimal("0.01")
@@ -285,26 +287,37 @@ class OrderService:
     async def pay_order(
         self, session: AsyncSession, *, user_id: int, order_id: int
     ) -> OrderResponse:
-        """Mark a non-expired `CREATED` order `PAID` with a REDEEM outbox, then dispatch eagerly."""
+        """Claim a `CREATED` order as `PAID` atomically, write REDEEM outbox, then dispatch."""
         now = now_mysql_naive()
         outbox_id: int | None = None
         try:
-            order = await session.get(Order, order_id)
-            if order is None or order.user_id != user_id:
+            result = await session.execute(
+                update(Order)
+                .where(
+                    Order.id == order_id,
+                    Order.user_id == user_id,
+                    Order.status == "CREATED",
+                    Order.expires_at > now,
+                )
+                .values(status="PAID", paid_at=now, updated_at=now)
+            )
+            if getattr(result, "rowcount", 0) != 1:
+                await self._raise_pay_claim_error(
+                    session, user_id=user_id, order_id=order_id, now=now
+                )
+            row = (
+                await session.execute(select(Order.coupon_id).where(Order.id == order_id))
+            ).one_or_none()
+            if row is None:
                 raise OrderConflictError("order not found")
-            if order.status != "CREATED":
-                raise OrderConflictError(f"order cannot be paid in status {order.status}")
-            if order.expires_at <= now:
-                raise OrderConflictError("order has expired")
-            order.status = "PAID"
-            order.paid_at = now
-            order.updated_at = now
-            if order.coupon_id is not None:
+            coupon_id = row[0]
+            if coupon_id is not None:
                 outbox = CouponOutbox(
-                    order_id=order.id,
+                    order_id=order_id,
                     user_id=user_id,
-                    coupon_id=order.coupon_id,
+                    coupon_id=coupon_id,
                     action="REDEEM",
+                    next_retry_at=outbox_initial_retry_at(now),
                 )
                 session.add(outbox)
                 await session.flush()
@@ -324,17 +337,33 @@ class OrderService:
     async def cancel_order(
         self, session: AsyncSession, *, user_id: int, order_id: int
     ) -> OrderResponse:
-        """Cancel a `CREATED` order, restore SKU stock, write a RELEASE outbox, then dispatch."""
+        """Atomically cancel a `CREATED` order, restore stock, and write a RELEASE outbox."""
         now = now_mysql_naive()
         outbox_id: int | None = None
         try:
-            order = await session.get(Order, order_id)
-            if order is None or order.user_id != user_id:
+            result = await session.execute(
+                update(Order)
+                .where(
+                    Order.id == order_id,
+                    Order.user_id == user_id,
+                    Order.status == "CREATED",
+                )
+                .values(status="CANCELLED", closed_at=now, updated_at=now)
+            )
+            if getattr(result, "rowcount", 0) != 1:
+                await self._raise_cancel_claim_error(session, user_id=user_id, order_id=order_id)
+            row = (
+                await session.execute(select(Order.coupon_id).where(Order.id == order_id))
+            ).one_or_none()
+            if row is None:
                 raise OrderConflictError("order not found")
-            if order.status != "CREATED":
-                raise OrderConflictError(f"order cannot be cancelled in status {order.status}")
+            coupon_id = row[0]
             items = (
-                await session.scalars(select(OrderItem).where(OrderItem.order_id == order_id))
+                await session.scalars(
+                    select(OrderItem)
+                    .where(OrderItem.order_id == order_id)
+                    .order_by(OrderItem.product_id.asc())
+                )
             ).all()
             for item in items:
                 await session.execute(
@@ -342,15 +371,13 @@ class OrderService:
                     .where(Product.id == item.product_id)
                     .values(stock=Product.stock + item.quantity)
                 )
-            order.status = "CANCELLED"
-            order.closed_at = now
-            order.updated_at = now
-            if order.coupon_id is not None:
+            if coupon_id is not None:
                 outbox = CouponOutbox(
-                    order_id=order.id,
+                    order_id=order_id,
                     user_id=user_id,
-                    coupon_id=order.coupon_id,
+                    coupon_id=coupon_id,
                     action="RELEASE",
+                    next_retry_at=outbox_initial_retry_at(now),
                 )
                 session.add(outbox)
                 await session.flush()
@@ -370,26 +397,36 @@ class OrderService:
     async def request_refund(
         self, session: AsyncSession, *, user_id: int, order_id: int, req: RefundCreateRequest
     ) -> RefundResponse:
-        """Submit a buyer refund for a `PAID` order (refunds `payable_amount` only)."""
+        """Claim a `PAID` order as `REFUND_REQUESTED` and create one refund row."""
+        now = now_mysql_naive()
         try:
-            order = await session.get(Order, order_id)
-            if order is None or order.user_id != user_id:
-                raise OrderConflictError("order not found")
-            if order.status != "PAID":
-                raise OrderConflictError(
-                    f"refund is only available for PAID orders (current: {order.status})"
+            result = await session.execute(
+                update(Order)
+                .where(
+                    Order.id == order_id,
+                    Order.user_id == user_id,
+                    Order.status == "PAID",
                 )
+                .values(status="REFUND_REQUESTED", updated_at=now)
+            )
+            if getattr(result, "rowcount", 0) != 1:
+                await self._raise_refund_request_error(session, user_id=user_id, order_id=order_id)
+            row = (
+                await session.execute(
+                    select(Order.shop_number, Order.payable_amount).where(Order.id == order_id)
+                )
+            ).one_or_none()
+            if row is None:
+                raise OrderConflictError("order not found")
+            shop_number, payable_amount = row[0], row[1]
             existing = await session.scalar(select(Refund.id).where(Refund.order_id == order_id))
             if existing is not None:
                 raise OrderConflictError("refund already requested for this order")
-            now = now_mysql_naive()
-            order.status = "REFUND_REQUESTED"
-            order.updated_at = now
             refund = Refund(
                 order_id=order_id,
                 user_id=user_id,
-                shop_number=order.shop_number,
-                refund_amount=order.payable_amount,
+                shop_number=shop_number,
+                refund_amount=payable_amount,
                 reason=req.reason,
                 status="PENDING",
             )
@@ -414,25 +451,54 @@ class OrderService:
         refund_id: int,
         req: RefundDecisionRequest,
     ) -> RefundResponse:
-        """Merchant approves (restores stock, marks `REFUNDED`) or rejects (`PAID`) a refund."""
+        """Claim a pending refund atomically, then transition its order and restore stock."""
+        now = now_mysql_naive()
+        refund_status = "REFUNDED" if req.approve else "REJECTED"
+        order_status = "REFUNDED" if req.approve else "PAID"
         try:
-            refund = await session.get(Refund, refund_id)
-            if refund is None:
+            result = await session.execute(
+                update(Refund)
+                .where(
+                    Refund.id == refund_id,
+                    Refund.shop_number == merchant_shop_number,
+                    Refund.status == "PENDING",
+                )
+                .values(
+                    status=refund_status,
+                    merchant_note=req.merchant_note or None,
+                    updated_at=now,
+                )
+            )
+            if getattr(result, "rowcount", 0) != 1:
+                await self._raise_refund_decision_error(
+                    session, merchant_shop_number=merchant_shop_number, refund_id=refund_id
+                )
+            row = (
+                await session.execute(select(Refund.order_id).where(Refund.id == refund_id))
+            ).one_or_none()
+            if row is None:
                 raise OrderConflictError("refund not found")
-            if refund.shop_number != merchant_shop_number:
-                raise OrderConflictError("refund does not belong to this merchant")
-            if refund.status != "PENDING":
-                raise OrderConflictError(f"refund already {refund.status}")
-            order = await session.get(Order, refund.order_id)
-            if order is None or order.status != "REFUND_REQUESTED":
+            order_id = row[0]
+            order_values: dict[str, object] = {
+                "status": order_status,
+                "updated_at": now,
+            }
+            if req.approve:
+                order_values["closed_at"] = now
+            order_result = await session.execute(
+                update(Order)
+                .where(Order.id == order_id, Order.status == "REFUND_REQUESTED")
+                .values(**order_values)
+            )
+            if getattr(order_result, "rowcount", 0) != 1:
                 raise OrderConflictError("order is not awaiting a refund decision")
-            now = now_mysql_naive()
-            refund.merchant_note = req.merchant_note or None
-            refund.updated_at = now
-            order.updated_at = now
             if req.approve:
                 items = (
-                    await session.scalars(select(OrderItem).where(OrderItem.order_id == order.id))
+                    await session.scalars(
+                        select(OrderItem)
+                        .where(OrderItem.order_id == order_id)
+                        .order_by(OrderItem.product_id.asc())
+                    )
                 ).all()
                 for item in items:
                     await session.execute(
@@ -440,18 +506,12 @@ class OrderService:
                         .where(Product.id == item.product_id)
                         .values(stock=Product.stock + item.quantity)
                     )
-                refund.status = "REFUNDED"
-                order.status = "REFUNDED"
-                order.closed_at = now
-            else:
-                refund.status = "REJECTED"
-                order.status = "PAID"
             await session.commit()
         except Exception:
             await session.rollback()
             raise
-        refund = await session.get(Refund, refund_id, populate_existing=True)
-        if refund is None:
+        persisted_refund = await session.get(Refund, refund_id, populate_existing=True)
+        if persisted_refund is None:
             raise OrderConflictError("refund not found")
         logger.info(
             "refund_decided",
@@ -459,7 +519,7 @@ class OrderService:
             approved=req.approve,
             shop_number=merchant_shop_number,
         )
-        return self._build_refund_response(refund)
+        return self._build_refund_response(persisted_refund)
 
     async def list_orders(
         self, session: AsyncSession, *, user_id: int, limit: int = 50
@@ -501,6 +561,84 @@ class OrderService:
             )
         ).all()
         return [self._build_refund_response(refund) for refund in refunds]
+
+    async def ops_status(self, session: AsyncSession) -> OpsStatusResponse:
+        """Probe coupon-hub health and aggregate degraded orders and outbox counters."""
+        coupon_hub_available = await self._probe_coupon_hub_health()
+        degraded_orders = int(
+            await session.scalar(
+                select(func.count()).select_from(Order).where(Order.coupon_degraded.is_(True))
+            )
+            or 0
+        )
+        rows = (
+            await session.execute(
+                select(CouponOutbox.status, func.count()).group_by(CouponOutbox.status)
+            )
+        ).all()
+        outbox_counts = {"PENDING": 0, "DONE": 0, "DEAD": 0}
+        for status, count in rows:
+            outbox_counts[str(status)] = int(count)
+        return OpsStatusResponse(
+            coupon_hub_available=coupon_hub_available,
+            coupon_service_available=coupon_hub_available,
+            degraded_orders=degraded_orders,
+            outbox_counts=outbox_counts,
+        )
+
+    async def _probe_coupon_hub_health(self) -> bool:
+        url = f"{self._coupons.base_url}/api/v1/health"
+        try:
+            response = await self._coupons.client.get(
+                url, timeout=self._settings.coupon_timeout_seconds
+            )
+        except (httpx.HTTPError, RuntimeError):
+            logger.warning("coupon_hub_health_probe_failed", url=url)
+            return False
+        return 200 <= response.status_code < 300
+
+    async def _raise_pay_claim_error(
+        self, session: AsyncSession, *, user_id: int, order_id: int, now: datetime
+    ) -> NoReturn:
+        order = await session.get(Order, order_id, populate_existing=True)
+        if order is None or order.user_id != user_id:
+            raise OrderConflictError("order not found")
+        if order.status != "CREATED":
+            raise OrderConflictError(f"order cannot be paid in status {order.status}")
+        if order.expires_at <= now:
+            raise OrderConflictError("order has expired")
+        raise OrderConflictError("order cannot be paid in its current state")
+
+    async def _raise_cancel_claim_error(
+        self, session: AsyncSession, *, user_id: int, order_id: int
+    ) -> NoReturn:
+        order = await session.get(Order, order_id, populate_existing=True)
+        if order is None or order.user_id != user_id:
+            raise OrderConflictError("order not found")
+        raise OrderConflictError(f"order cannot be cancelled in status {order.status}")
+
+    async def _raise_refund_request_error(
+        self, session: AsyncSession, *, user_id: int, order_id: int
+    ) -> NoReturn:
+        order = await session.get(Order, order_id, populate_existing=True)
+        if order is None or order.user_id != user_id:
+            raise OrderConflictError("order not found")
+        existing = await session.scalar(select(Refund.id).where(Refund.order_id == order_id))
+        if existing is not None:
+            raise OrderConflictError("refund already requested for this order")
+        raise OrderConflictError(
+            f"refund is only available for PAID orders (current: {order.status})"
+        )
+
+    async def _raise_refund_decision_error(
+        self, session: AsyncSession, *, merchant_shop_number: int, refund_id: int
+    ) -> NoReturn:
+        refund = await session.get(Refund, refund_id, populate_existing=True)
+        if refund is None:
+            raise OrderConflictError("refund not found")
+        if refund.shop_number != merchant_shop_number:
+            raise OrderConflictError("refund does not belong to this merchant")
+        raise OrderConflictError(f"refund already {refund.status}")
 
     async def _load_cart_items(
         self,

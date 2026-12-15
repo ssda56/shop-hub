@@ -30,7 +30,9 @@ async def db_session() -> AsyncIterator[AsyncSession]:
 @pytest.fixture
 async def sqlite_engine(tmp_path: Path) -> AsyncIterator[AsyncEngine]:
     """Provide a file-backed aiosqlite engine shared by multiple sessions."""
-    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'shop_test.db'}")
+    engine = create_async_engine(
+        f"sqlite+aiosqlite:///{tmp_path / 'shop_test.db'}", connect_args={"timeout": 30}
+    )
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     yield engine

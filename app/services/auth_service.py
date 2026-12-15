@@ -31,12 +31,15 @@ class AuthService:
 
     async def register(self, session: AsyncSession, req: RegisterRequest) -> AuthTokenResponse:
         """Create a buyer or merchant account and return a signed JWT."""
-        if req.role is UserRole.MERCHANT and req.shop_number is None:
-            raise AuthConflictError("merchant registration requires a positive shop_number")
+        if req.role is UserRole.MERCHANT:
+            if req.shop_number is None:
+                raise AuthConflictError("merchant registration requires a positive shop_number")
+            shop_number = int(req.shop_number)
+        else:
+            shop_number = None
         existing = await session.scalar(select(User.id).where(User.username == req.username))
         if existing is not None:
             raise AuthConflictError("username already registered")
-        shop_number = int(req.shop_number) if req.shop_number is not None else None
         user = User(
             username=req.username,
             password_hash=hash_password(req.password),

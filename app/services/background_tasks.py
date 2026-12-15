@@ -14,7 +14,7 @@ from app.core.logging import get_logger
 from app.models import CouponOutbox, Order, OrderItem, Product
 from app.models.base import now_mysql_naive
 from app.schemas import OutboxEventResponse
-from app.services.outbox import dispatch_outbox_event
+from app.services.outbox import dispatch_outbox_event, outbox_initial_retry_at
 
 logger = get_logger(__name__)
 BATCH_SIZE = 100
@@ -156,11 +156,31 @@ class BackgroundSweepers:
         async with self._db.sessionmaker() as session:
             outbox_id: int | None = None
             try:
-                order = await session.get(Order, order_id)
-                if order is None or order.status != "CREATED" or order.expires_at > now:
+                result = await session.execute(
+                    update(Order)
+                    .where(
+                        Order.id == order_id,
+                        Order.status == "CREATED",
+                        Order.expires_at <= now,
+                    )
+                    .values(status="TIMEOUT_CLOSED", closed_at=now, updated_at=now)
+                )
+                if getattr(result, "rowcount", 0) != 1:
                     return False
+                row = (
+                    await session.execute(
+                        select(Order.user_id, Order.coupon_id).where(Order.id == order_id)
+                    )
+                ).one_or_none()
+                if row is None:
+                    raise RuntimeError(f"order {order_id} vanished after claim")
+                user_id, coupon_id = row[0], row[1]
                 items = (
-                    await session.scalars(select(OrderItem).where(OrderItem.order_id == order_id))
+                    await session.scalars(
+                        select(OrderItem)
+                        .where(OrderItem.order_id == order_id)
+                        .order_by(OrderItem.product_id.asc())
+                    )
                 ).all()
                 for item in items:
                     await session.execute(
@@ -168,15 +188,13 @@ class BackgroundSweepers:
                         .where(Product.id == item.product_id)
                         .values(stock=Product.stock + item.quantity)
                     )
-                order.status = "TIMEOUT_CLOSED"
-                order.closed_at = now
-                order.updated_at = now
-                if order.coupon_id is not None:
+                if coupon_id is not None:
                     outbox = CouponOutbox(
-                        order_id=order.id,
-                        user_id=order.user_id,
-                        coupon_id=order.coupon_id,
+                        order_id=order_id,
+                        user_id=user_id,
+                        coupon_id=coupon_id,
                         action="RELEASE",
+                        next_retry_at=outbox_initial_retry_at(now),
                     )
                     session.add(outbox)
                     await session.flush()

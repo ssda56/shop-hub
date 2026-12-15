@@ -60,6 +60,25 @@ async def test_merchant_registration_requires_shop_number(
     assert count == 0
 
 
+async def test_buyer_registration_forces_shop_number_none(
+    db_session: AsyncSession, test_settings: Settings
+) -> None:
+    service = AuthService(test_settings)
+    response = await service.register(
+        db_session,
+        RegisterRequest(
+            username="buyer_with_shop",
+            password="secret123",
+            role=UserRole.BUYER,
+            shop_number="10001",
+        ),
+    )
+    assert response.user.shop_number is None
+    user = await db_session.scalar(select(User).where(User.username == "buyer_with_shop"))
+    assert user is not None
+    assert user.shop_number is None
+
+
 async def test_duplicate_username_raises_conflict(db_session: AsyncSession) -> None:
     service = AuthService()
     req = RegisterRequest(username="buyer_dup", password="secret123")

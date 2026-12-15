@@ -18,6 +18,7 @@ class CouponStub:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.fail_paths: set[str] = set()
         self.conflict_paths: set[str] = set()
+        self.permanent_paths: set[str] = set()
         self.preview_coupons: list[dict[str, str]] = [
             {
                 "coupon_id": "5001",
@@ -49,6 +50,8 @@ class CouponStub:
             return httpx.Response(503, json={"detail": "coupon service unavailable"})
         if any(path.endswith(suffix) for suffix in self.conflict_paths):
             return httpx.Response(409, json={"detail": "coupon conflict"})
+        if any(path.endswith(suffix) for suffix in self.permanent_paths):
+            return httpx.Response(400, json={"detail": "coupon request rejected"})
         if path.endswith("/preview"):
             best = self.preview_coupons[0] if self.preview_coupons else None
             return httpx.Response(
@@ -77,6 +80,8 @@ class CouponStub:
                     "status": "USED",
                 },
             )
+        if path.endswith("/health"):
+            return httpx.Response(200, json={"status": "ok", "service": "coupon-hub"})
         if path.endswith("/release"):
             return httpx.Response(
                 200,

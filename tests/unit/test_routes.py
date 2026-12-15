@@ -13,10 +13,11 @@ from app.core.config import Settings
 from app.core.database import DatabaseManager
 from app.core.security import UserRole, create_access_token
 from app.core.snowflake import SnowflakeGenerator
-from app.models import CouponOutbox, Order, OrderItem, Refund, User
+from app.models import CouponOutbox, Order, OrderItem, Product, Refund, User
 from app.models.base import now_mysql_naive
 from app.services.auth_service import AuthService
 from app.services.background_tasks import BackgroundSweepers
+from app.services.catalog_service import CatalogService
 from app.services.order_service import OrderService
 from tests.unit.coupon_stub import CouponStub
 
@@ -25,12 +26,14 @@ def _build_app(
     session_factory: async_sessionmaker[AsyncSession],
     engine: AsyncEngine,
     settings: Settings,
+    stub: CouponStub | None = None,
 ) -> FastAPI:
-    stub = CouponStub()
+    stub = stub or CouponStub()
     app = FastAPI()
     app.include_router(router)
     app.state.settings = settings
     app.state.auth_service = AuthService(settings)
+    app.state.catalog_service = CatalogService()
     app.state.order_service = OrderService(stub.make_client(), SnowflakeGenerator(), settings)
     app.state.sweepers = BackgroundSweepers(
         DatabaseManager(settings, engine=engine), stub.make_client(), settings
@@ -171,3 +174,138 @@ def test_router_exposes_new_query_routes() -> None:
     assert "/api/v1/orders" in paths
     assert "/api/v1/merchant/refunds" in paths
     assert "/api/v1/ops/outbox" in paths
+
+
+async def test_merchant_products_route_includes_inactive_own_products(
+    session_factory: async_sessionmaker[AsyncSession],
+    sqlite_engine: AsyncEngine,
+    test_settings: Settings,
+) -> None:
+    async with session_factory() as session:
+        session.add_all(
+            [
+                Product(
+                    shop_number=10001,
+                    title="上架商品",
+                    description="",
+                    price=Decimal("10.00"),
+                    stock=1,
+                    status=1,
+                ),
+                Product(
+                    shop_number=10001,
+                    title="下架商品",
+                    description="",
+                    price=Decimal("5.00"),
+                    stock=0,
+                    status=0,
+                ),
+                Product(
+                    shop_number=20002,
+                    title="别人家商品",
+                    description="",
+                    price=Decimal("8.00"),
+                    stock=2,
+                    status=1,
+                ),
+            ]
+        )
+        await session.commit()
+    app = _build_app(session_factory, sqlite_engine, test_settings)
+    merchant_token = create_access_token(
+        user_id=9001,
+        username="route_merchant",
+        role=UserRole.MERCHANT,
+        shop_number=10001,
+        settings=test_settings,
+    )
+    buyer_token = create_access_token(
+        user_id=9002,
+        username="route_buyer_two",
+        role=UserRole.BUYER,
+        shop_number=None,
+        settings=test_settings,
+    )
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get(
+            "/api/v1/merchant/products",
+            headers={"Authorization": f"Bearer {merchant_token}"},
+        )
+        assert response.status_code == 200
+        assert {item["title"] for item in response.json()} == {"上架商品", "下架商品"}
+        forbidden = await client.get(
+            "/api/v1/merchant/products",
+            headers={"Authorization": f"Bearer {buyer_token}"},
+        )
+        assert forbidden.status_code == 403
+
+
+async def test_ops_status_reports_health_and_degradation_counters(
+    session_factory: async_sessionmaker[AsyncSession],
+    sqlite_engine: AsyncEngine,
+    test_settings: Settings,
+) -> None:
+    async with session_factory() as session:
+        buyer = User(username="ops_buyer", password_hash="x", role="BUYER")
+        session.add(buyer)
+        await session.flush()
+        order = Order(
+            id=SnowflakeGenerator().next_id(),
+            user_id=buyer.id,
+            shop_number=10001,
+            idempotency_key="ops-idem-1",
+            status="CREATED",
+            original_amount=Decimal("100.00"),
+            discount_amount=Decimal("0.00"),
+            payable_amount=Decimal("100.00"),
+            coupon_degraded=True,
+            shipping_snapshot={"receiver_name": "张三"},
+            expires_at=now_mysql_naive() + timedelta(minutes=15),
+        )
+        session.add(order)
+        await session.flush()
+        base_order_id = order.id
+        session.add_all(
+            [
+                CouponOutbox(
+                    order_id=base_order_id,
+                    user_id=buyer.id,
+                    coupon_id=5001,
+                    action="REDEEM",
+                    status="PENDING",
+                ),
+                CouponOutbox(
+                    order_id=base_order_id + 1,
+                    user_id=buyer.id,
+                    coupon_id=5002,
+                    action="REDEEM",
+                    status="DONE",
+                ),
+                CouponOutbox(
+                    order_id=base_order_id + 2,
+                    user_id=buyer.id,
+                    coupon_id=5003,
+                    action="RELEASE",
+                    status="DEAD",
+                ),
+            ]
+        )
+        await session.commit()
+    stub = CouponStub()
+    app = _build_app(session_factory, sqlite_engine, test_settings, stub)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/api/v1/ops/status")
+        assert response.status_code == 200
+        body = response.json()
+        assert body["coupon_hub_available"] is True
+        assert body["coupon_service_available"] is True
+        assert body["degraded_orders"] == 1
+        assert body["outbox_counts"] == {"PENDING": 1, "DONE": 1, "DEAD": 1}
+
+        stub.fail_paths.add("/health")
+        degraded = await client.get("/api/v1/ops/status")
+        assert degraded.status_code == 200
+        assert degraded.json()["coupon_hub_available"] is False
+        assert degraded.json()["degraded_orders"] == 1

@@ -1,5 +1,6 @@
 """Phase 3: order orchestration, TCC outbox, and refund tests on real SQLite + MockTransport."""
 
+import asyncio
 from datetime import timedelta
 from decimal import Decimal
 from uuid import uuid4
@@ -375,6 +376,7 @@ async def test_pay_order_redeems_coupon_and_marks_outbox_done(
     assert event.status == "DONE"
     assert event.retry_count == 0
     assert event.last_error is None
+    assert event.next_retry_at > now_mysql_naive() + timedelta(seconds=5)
 
 
 async def test_pay_order_rejects_expired_order(
@@ -721,3 +723,115 @@ async def test_list_orders_and_pending_merchant_refunds(
         pending = await service.list_merchant_refunds(session, merchant_shop_number=10001)
         assert [refund.order_id for refund in pending] == [first.order_id]
         assert await service.list_merchant_refunds(session, merchant_shop_number=99999) == []
+
+
+async def test_parallel_cancel_restores_stock_only_once(
+    session_factory: async_sessionmaker[AsyncSession], test_settings: Settings
+) -> None:
+    buyer_id, address_id, product_id = await _seed_buyer_with_cart(
+        session_factory, stock=5, quantity=2
+    )
+    stub = CouponStub()
+    service = _service(stub, test_settings)
+    async with session_factory() as session:
+        created = await service.create_order(
+            session,
+            user_id=buyer_id,
+            idempotency_key="idem-race-cancel-001",
+            req=_order_req(address_id, coupon_id="5001"),
+        )
+    order_id = int(created.order_id)
+
+    async def cancel_once() -> str:
+        async with session_factory() as session:
+            result = await service.cancel_order(session, user_id=buyer_id, order_id=order_id)
+            return result.status
+
+    results = await asyncio.gather(cancel_once(), cancel_once(), return_exceptions=True)
+    successes = [result for result in results if isinstance(result, str)]
+    failures = [result for result in results if isinstance(result, Exception)]
+    assert successes == ["CANCELLED"]
+    assert len(failures) == 1
+    assert isinstance(failures[0], OrderConflictError)
+    async with session_factory() as session:
+        product = await session.get(Product, product_id)
+        assert product.stock == 5
+        events = (await session.scalars(select(CouponOutbox))).all()
+        assert len(events) == 1
+        assert events[0].action == "RELEASE"
+        assert events[0].status == "DONE"
+    assert stub.paths().count("/api/v1/coupons/release") == 1
+
+
+async def test_cancelled_order_cannot_be_paid(
+    session_factory: async_sessionmaker[AsyncSession], test_settings: Settings
+) -> None:
+    buyer_id, address_id, _product_id = await _seed_buyer_with_cart(session_factory)
+    stub = CouponStub()
+    service = _service(stub, test_settings)
+    async with session_factory() as session:
+        created = await service.create_order(
+            session,
+            user_id=buyer_id,
+            idempotency_key="idem-cancel-paid-001",
+            req=_order_req(address_id),
+        )
+    async with session_factory() as session:
+        await service.cancel_order(session, user_id=buyer_id, order_id=int(created.order_id))
+    with pytest.raises(OrderConflictError, match="status"):
+        async with session_factory() as session:
+            await service.pay_order(session, user_id=buyer_id, order_id=int(created.order_id))
+    async with session_factory() as session:
+        order = await session.get(Order, int(created.order_id))
+        assert order.status == "CANCELLED"
+        assert order.paid_at is None
+
+
+async def test_permanent_coupon_conflict_marks_outbox_dead(
+    session_factory: async_sessionmaker[AsyncSession], test_settings: Settings
+) -> None:
+    buyer_id, address_id, _product_id = await _seed_buyer_with_cart(session_factory)
+    stub = CouponStub()
+    service = _service(stub, test_settings)
+    async with session_factory() as session:
+        created = await service.create_order(
+            session,
+            user_id=buyer_id,
+            idempotency_key="idem-dead-conflict-001",
+            req=_order_req(address_id, coupon_id="5001"),
+        )
+    stub.conflict_paths.add("/redeem")
+    async with session_factory() as session:
+        paid = await service.pay_order(session, user_id=buyer_id, order_id=int(created.order_id))
+    assert paid.status == "PAID"
+    async with session_factory() as session:
+        event = await session.scalar(select(CouponOutbox))
+        assert event is not None
+        assert event.status == "DEAD"
+        assert event.retry_count == 1
+        assert event.last_error is not None
+
+
+async def test_bad_request_coupon_error_marks_outbox_dead(
+    session_factory: async_sessionmaker[AsyncSession], test_settings: Settings
+) -> None:
+    buyer_id, address_id, _product_id = await _seed_buyer_with_cart(session_factory)
+    stub = CouponStub()
+    service = _service(stub, test_settings)
+    async with session_factory() as session:
+        created = await service.create_order(
+            session,
+            user_id=buyer_id,
+            idempotency_key="idem-dead-400-001",
+            req=_order_req(address_id, coupon_id="5001"),
+        )
+    stub.permanent_paths.add("/redeem")
+    async with session_factory() as session:
+        paid = await service.pay_order(session, user_id=buyer_id, order_id=int(created.order_id))
+    assert paid.status == "PAID"
+    async with session_factory() as session:
+        event = await session.scalar(select(CouponOutbox))
+        assert event is not None
+        assert event.status == "DEAD"
+        assert event.retry_count == 1
+        assert event.last_error is not None
