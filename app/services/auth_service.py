@@ -24,13 +24,15 @@ class AuthConflictError(RuntimeError):
 
 
 class AuthService:
-    """Manages BUYER and MERCHANT accounts with Argon2id + JWT."""
+    """Manages BUYER, MERCHANT, and ADMIN accounts with Argon2id + JWT."""
 
     def __init__(self, settings: Settings | None = None) -> None:
         self._settings = settings or get_settings()
 
     async def register(self, session: AsyncSession, req: RegisterRequest) -> AuthTokenResponse:
         """Create a buyer or merchant account and return a signed JWT."""
+        if req.role is not UserRole.BUYER and req.role is not UserRole.MERCHANT:
+            raise AuthConflictError("only buyer and merchant accounts can self-register")
         if req.role is UserRole.MERCHANT:
             if req.shop_number is None:
                 raise AuthConflictError("merchant registration requires a positive shop_number")

@@ -1,11 +1,12 @@
 """Phase 1: AuthService registration, login, and RBAC token tests on real SQLite."""
 
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.security import AuthError, UserRole, decode_access_token
+from app.core.security import AuthError, UserRole, decode_access_token, hash_password
 from app.models import User
 from app.schemas import LoginRequest, RegisterRequest
 from app.services.auth_service import AuthConflictError, AuthService
@@ -87,6 +88,28 @@ async def test_duplicate_username_raises_conflict(db_session: AsyncSession) -> N
         await service.register(db_session, req)
     count = await db_session.scalar(select(func.count()).select_from(User))
     assert count == 1
+
+
+def test_register_request_rejects_admin_role() -> None:
+    with pytest.raises(ValidationError):
+        RegisterRequest(username="admin_candidate", password="secret123", role=UserRole.ADMIN)
+
+
+async def test_admin_account_can_login_and_receive_jwt(
+    db_session: AsyncSession, test_settings: Settings
+) -> None:
+    admin = User(username="admin_login", password_hash=hash_password("secret123"), role="ADMIN")
+    db_session.add(admin)
+    await db_session.commit()
+    service = AuthService(test_settings)
+    response = await service.login(
+        db_session, LoginRequest(username="admin_login", password="secret123")
+    )
+    assert response.user.role is UserRole.ADMIN
+    assert response.user.shop_number is None
+    claims = decode_access_token(response.access_token, settings=test_settings)
+    assert claims.role is UserRole.ADMIN
+    assert claims.shop_number is None
 
 
 async def test_login_verifies_credentials(db_session: AsyncSession) -> None:

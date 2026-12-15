@@ -17,7 +17,7 @@ ProductImageUrl = Annotated[str, Field(max_length=255, pattern=PRODUCT_IMAGE_URL
 class RegisterRequest(BaseModel):
     username: str = Field(..., min_length=3, max_length=64)
     password: str = Field(..., min_length=6, max_length=128)
-    role: UserRole = UserRole.BUYER
+    role: Literal[UserRole.BUYER, UserRole.MERCHANT] = UserRole.BUYER
     shop_number: PositiveId | None = None
 
 
@@ -37,6 +37,10 @@ class AuthTokenResponse(BaseModel):
     access_token: str
     token_type: Literal["bearer"] = "bearer"
     user: UserProfile
+
+
+class PublicConfigResponse(BaseModel):
+    coupon_public_url: str
 
 
 class AddressCreateRequest(BaseModel):

@@ -38,3 +38,12 @@ def require_merchant(
     if user.role is not UserRole.MERCHANT or user.shop_number is None:
         raise HTTPException(status_code=403, detail="merchant role required")
     return user
+
+
+def require_admin(
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+) -> TokenPayload:
+    """Enforce that the caller is an authenticated ADMIN."""
+    if user.role is not UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="admin role required")
+    return user

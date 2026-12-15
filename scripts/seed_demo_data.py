@@ -1,4 +1,4 @@
-"""Seed deterministic demo buyer, merchant (shop_number=10001), address, and sample products."""
+"""Seed deterministic demo buyer, merchant, admin, address, and sample products."""
 
 import asyncio
 import sys
@@ -18,6 +18,7 @@ from app.models import Address, Product, User
 
 DEMO_BUYER_USERNAME: Final = "buyer_demo"
 DEMO_MERCHANT_USERNAME: Final = "merchant_demo"
+DEMO_ADMIN_USERNAME: Final = "admin_demo"
 DEMO_PASSWORD: Final = "demo123456"
 DEMO_MERCHANT_SHOP_NUMBER: Final = 10001
 DEMO_ADDRESS: Final = {
@@ -135,6 +136,7 @@ async def _seed_demo_data(db: DatabaseManager) -> dict[str, int]:
             role=UserRole.MERCHANT,
             shop_number=DEMO_MERCHANT_SHOP_NUMBER,
         )
+        admin = await _ensure_user(session, DEMO_ADMIN_USERNAME, role=UserRole.ADMIN)
         await _ensure_default_address(session, buyer.id)
         titles = [title for title, _description, _price, _stock in DEMO_PRODUCTS]
         existing_titles = set(
@@ -180,6 +182,7 @@ async def _seed_demo_data(db: DatabaseManager) -> dict[str, int]:
         "users": users_count,
         "products": products_count,
         "addresses": addresses_count,
+        "admin_user_id": admin.id,
     }
 
 
@@ -196,6 +199,7 @@ async def main() -> None:
         f"Merchant login: {DEMO_MERCHANT_USERNAME} / {DEMO_PASSWORD} "
         f"(shop_number={DEMO_MERCHANT_SHOP_NUMBER})"
     )
+    print(f"Admin login: {DEMO_ADMIN_USERNAME} / {DEMO_PASSWORD}")
 
 
 if __name__ == "__main__":

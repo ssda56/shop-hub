@@ -126,6 +126,13 @@ async def test_order_refund_and_outbox_routes_return_seeded_rows(
         shop_number=20002,
         settings=settings,
     )
+    admin_token = create_access_token(
+        user_id=9003,
+        username="route_admin",
+        role=UserRole.ADMIN,
+        shop_number=None,
+        settings=settings,
+    )
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         orders_response = await client.get(
@@ -156,7 +163,9 @@ async def test_order_refund_and_outbox_routes_return_seeded_rows(
         )
         assert forbidden_response.status_code == 403
 
-        outbox_response = await client.get("/api/v1/ops/outbox")
+        outbox_response = await client.get(
+            "/api/v1/ops/outbox", headers={"Authorization": f"Bearer {admin_token}"}
+        )
         assert outbox_response.status_code == 200
         outbox_body = outbox_response.json()
         assert len(outbox_body) == 1
@@ -174,6 +183,7 @@ def test_router_exposes_new_query_routes() -> None:
     assert "/api/v1/orders" in paths
     assert "/api/v1/merchant/refunds" in paths
     assert "/api/v1/ops/outbox" in paths
+    assert "/api/v1/config/public" in paths
 
 
 async def test_merchant_products_route_includes_inactive_own_products(
@@ -294,9 +304,17 @@ async def test_ops_status_reports_health_and_degradation_counters(
         await session.commit()
     stub = CouponStub()
     app = _build_app(session_factory, sqlite_engine, test_settings, stub)
+    admin_token = create_access_token(
+        user_id=9003,
+        username="route_admin",
+        role=UserRole.ADMIN,
+        shop_number=None,
+        settings=test_settings,
+    )
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.get("/api/v1/ops/status")
+        response = await client.get("/api/v1/ops/status", headers=admin_headers)
         assert response.status_code == 200
         body = response.json()
         assert body["coupon_hub_available"] is True
@@ -306,7 +324,7 @@ async def test_ops_status_reports_health_and_degradation_counters(
         assert body["coupon_public_url"] == "http://127.0.0.1:8001"
 
         stub.fail_paths.add("/health")
-        degraded = await client.get("/api/v1/ops/status")
+        degraded = await client.get("/api/v1/ops/status", headers=admin_headers)
         assert degraded.status_code == 200
         assert degraded.json()["coupon_hub_available"] is False
         assert degraded.json()["degraded_orders"] == 1
@@ -321,9 +339,19 @@ async def test_ops_status_exposes_configured_coupon_public_url(
         update={"coupon_public_url": "https://coupon.thejobpolicy.dev"}
     )
     app = _build_app(session_factory, sqlite_engine, settings)
+    admin_token = create_access_token(
+        user_id=9003,
+        username="route_admin",
+        role=UserRole.ADMIN,
+        shop_number=None,
+        settings=settings,
+    )
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.get("/api/v1/ops/status")
+        response = await client.get(
+            "/api/v1/ops/status",
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
         assert response.status_code == 200
         body = response.json()
         assert body["coupon_public_url"] == "https://coupon.thejobpolicy.dev"
@@ -334,3 +362,64 @@ async def test_ops_status_exposes_configured_coupon_public_url(
             "outbox_counts",
         ):
             assert legacy_field in body
+
+
+async def test_public_config_and_admin_only_ops_routes(
+    session_factory: async_sessionmaker[AsyncSession],
+    sqlite_engine: AsyncEngine,
+    test_settings: Settings,
+) -> None:
+    settings = test_settings.model_copy(
+        update={"coupon_public_url": "https://coupon.thejobpolicy.dev"}
+    )
+    app = _build_app(session_factory, sqlite_engine, settings)
+    buyer_token = create_access_token(
+        user_id=9001,
+        username="ops_rbac_buyer",
+        role=UserRole.BUYER,
+        shop_number=None,
+        settings=settings,
+    )
+    merchant_token = create_access_token(
+        user_id=9002,
+        username="ops_rbac_merchant",
+        role=UserRole.MERCHANT,
+        shop_number=10001,
+        settings=settings,
+    )
+    admin_token = create_access_token(
+        user_id=9003,
+        username="ops_rbac_admin",
+        role=UserRole.ADMIN,
+        shop_number=None,
+        settings=settings,
+    )
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        public_config = await client.get("/api/v1/config/public")
+        assert public_config.status_code == 200
+        assert public_config.json() == {"coupon_public_url": "https://coupon.thejobpolicy.dev"}
+
+        admin_register = await client.post(
+            "/api/v1/auth/register",
+            json={"username": "admin_candidate", "password": "secret123", "role": "ADMIN"},
+        )
+        assert admin_register.status_code == 422
+
+        ops_routes = (
+            ("GET", "/api/v1/ops/status"),
+            ("GET", "/api/v1/ops/outbox"),
+            ("POST", "/api/v1/ops/sweep-now"),
+        )
+        for method, path in ops_routes:
+            anonymous = await client.request(method, path)
+            assert anonymous.status_code == 401, path
+            for token in (buyer_token, merchant_token):
+                denied = await client.request(
+                    method, path, headers={"Authorization": f"Bearer {token}"}
+                )
+                assert denied.status_code == 403, path
+            allowed = await client.request(
+                method, path, headers={"Authorization": f"Bearer {admin_token}"}
+            )
+            assert allowed.status_code == 200, path

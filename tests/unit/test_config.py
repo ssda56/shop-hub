@@ -49,6 +49,16 @@ def test_web_index_coupon_center_link_targets_center_path() -> None:
     assert "user_id=" in html
 
 
+def test_web_index_removes_demo_shortcuts_and_has_guest_portal() -> None:
+    html = (REPO_ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    assert "innerHTML" not in html
+    assert "demo-buyer-btn" not in html
+    assert "demo-merchant-btn" not in html
+    assert "DEMO_PASSWORD" not in html
+    assert "guest-browse-btn" in html
+    assert "shophub.guest" in html
+
+
 def test_coupon_public_url_validation_and_normalization() -> None:
     https = Settings(coupon_public_url="  https://coupon.thejobpolicy.dev/  ")
     assert https.coupon_public_url == "https://coupon.thejobpolicy.dev"

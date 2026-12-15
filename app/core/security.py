@@ -16,6 +16,7 @@ _hasher = PasswordHasher()
 class UserRole(StrEnum):
     BUYER = "BUYER"
     MERCHANT = "MERCHANT"
+    ADMIN = "ADMIN"
 
 
 class AuthError(RuntimeError):

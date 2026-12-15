@@ -17,7 +17,7 @@ from fastapi import (
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_db_session, require_merchant
+from app.api.deps import get_current_user, get_db_session, require_admin, require_merchant
 from app.core.logging import get_logger
 from app.core.security import AuthError, TokenPayload
 from app.schemas import (
@@ -38,6 +38,7 @@ from app.schemas import (
     ProductImageUploadResponse,
     ProductResponse,
     ProductUpdateRequest,
+    PublicConfigResponse,
     RefundCreateRequest,
     RefundDecisionRequest,
     RefundResponse,
@@ -88,6 +89,14 @@ async def _read_upload_limited(upload: UploadFile, max_bytes: int) -> bytes:
 async def health_check() -> dict[str, str]:
     """Liveness probe."""
     return {"status": "ok", "service": "shop-hub"}
+
+
+@router.get("/config/public", response_model=PublicConfigResponse)
+async def public_config(request: Request) -> PublicConfigResponse:
+    """Expose only the browser-facing coupon-hub URL to public clients."""
+    return PublicConfigResponse(
+        coupon_public_url=request.app.state.settings.resolved_coupon_public_url
+    )
 
 
 @router.post("/auth/register", response_model=AuthTokenResponse, status_code=201)
@@ -402,6 +411,7 @@ async def merchant_decide_refund(
 @router.get("/ops/status", response_model=OpsStatusResponse)
 async def ops_status(
     request: Request,
+    admin: Annotated[TokenPayload, Depends(require_admin)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> OpsStatusResponse:
     """Probe coupon-hub health and aggregate degraded orders and outbox counters."""
@@ -411,6 +421,7 @@ async def ops_status(
 @router.get("/ops/outbox", response_model=list[OutboxEventResponse])
 async def list_outbox_events(
     request: Request,
+    admin: Annotated[TokenPayload, Depends(require_admin)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> list[OutboxEventResponse]:
     """Observability endpoint for the Transactional Outbox dashboard panel."""
@@ -418,7 +429,10 @@ async def list_outbox_events(
 
 
 @router.post("/ops/sweep-now")
-async def trigger_sweep_now(request: Request) -> dict[str, Any]:
+async def trigger_sweep_now(
+    request: Request,
+    admin: Annotated[TokenPayload, Depends(require_admin)],
+) -> dict[str, Any]:
     """Manually trigger one timeout-close and outbox-dispatch pass for live demo."""
     sweepers = request.app.state.sweepers
     closed = await sweepers.sweep_expired_orders_once()

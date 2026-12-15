@@ -65,32 +65,6 @@
   </style>
 </head>
 <body class="min-h-screen bg-canvas font-sans text-ink antialiased">
-  <div class="border-b border-line bg-white">
-    <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-2 text-xs sm:px-6">
-      <div class="flex items-center gap-2">
-        <span class="text-muted">当前状态</span>
-        <span id="auth-status" class="rounded-full bg-surface px-3 py-1 font-medium text-ink">未登录</span>
-      </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <button id="demo-buyer-btn" type="button" class="token-transition rounded-full border border-line px-3 py-1 font-medium text-ink hover:border-brand hover:text-brand">一键登录测试买家 buyer_demo</button>
-        <button id="demo-merchant-btn" type="button" class="token-transition rounded-full border border-line px-3 py-1 font-medium text-ink hover:border-brand hover:text-brand">一键登录测试商家 merchant_demo</button>
-        <button id="auth-open-btn" type="button" class="token-transition rounded-full border border-line px-3 py-1 font-medium text-ink hover:border-brand hover:text-brand">注册 / 登录</button>
-        <button id="logout-btn" type="button" class="hidden token-transition rounded-full border border-line px-3 py-1 font-medium text-muted hover:border-deal hover:text-deal">退出登录</button>
-      </div>
-      <div class="ml-auto flex flex-wrap items-center gap-3">
-        <div class="flex items-center gap-2" title="coupon-hub 健康状态">
-          <span id="health-dot" class="h-2.5 w-2.5 rounded-full bg-warning"></span>
-          <span id="health-text" class="text-muted">coupon-hub 检测中…</span>
-        </div>
-        <nav class="flex items-center gap-1 rounded-full bg-surface p-1" aria-label="视图切换">
-          <button type="button" data-view="buyer" class="view-tab token-transition rounded-full px-3 py-1.5 font-medium">🛍️ 商城</button>
-          <button type="button" data-view="merchant" class="view-tab token-transition rounded-full px-3 py-1.5 font-medium">🏪 商家</button>
-          <button type="button" data-view="ops" class="view-tab token-transition rounded-full px-3 py-1.5 font-medium">🔍 Outbox 观测台</button>
-        </nav>
-      </div>
-    </div>
-  </div>
-
   <header class="sticky top-0 z-30 border-b border-line bg-white">
     <div class="mx-auto flex max-w-7xl items-center gap-4 px-4 py-3 sm:px-6">
       <div class="flex shrink-0 items-center gap-2">
@@ -109,10 +83,28 @@
         <input id="search-input" type="search" placeholder="搜索商品关键词…" class="w-full bg-transparent text-sm text-ink outline-none placeholder:text-muted" autocomplete="off" />
         <button type="submit" class="ml-2 shrink-0 rounded-full bg-brand px-5 py-2 text-sm font-semibold text-white token-transition hover:bg-brandHover">搜索</button>
       </form>
-      <button id="cart-toggle-btn" type="button" class="relative flex shrink-0 items-center gap-2 rounded-full border border-line px-4 py-2 text-sm font-medium text-ink token-transition hover:border-brand hover:text-brand">
-        🛒 购物车
-        <span id="cart-count" class="flex h-5 min-w-5 items-center justify-center rounded-full bg-deal px-1.5 text-[11px] font-bold text-white">0</span>
-      </button>
+      <div class="ml-auto flex shrink-0 items-center gap-2">
+        <span id="guest-badge" class="hidden rounded-full bg-surface px-3 py-1.5 text-xs font-medium text-muted">游客模式</span>
+        <button id="auth-open-btn" type="button" class="token-transition rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brandHover">登录 / 注册</button>
+        <button id="cart-toggle-btn" type="button" class="relative flex shrink-0 items-center gap-2 rounded-full border border-line px-4 py-2 text-sm font-medium text-ink token-transition hover:border-brand hover:text-brand">
+          🛒 购物车
+          <span id="cart-count" class="flex h-5 min-w-5 items-center justify-center rounded-full bg-deal px-1.5 text-[11px] font-bold text-white">0</span>
+        </button>
+        <div id="merchant-switch" class="hidden">
+          <nav class="flex items-center gap-1 rounded-full bg-surface p-1" aria-label="商家视图切换">
+            <button type="button" data-view="merchant" class="view-tab token-transition rounded-full px-3 py-1.5 text-xs font-medium">商家工作台</button>
+            <button type="button" data-view="buyer" class="view-tab token-transition rounded-full px-3 py-1.5 text-xs font-medium">预览商城</button>
+          </nav>
+        </div>
+        <div id="admin-switch" class="hidden">
+          <nav class="flex items-center gap-1 rounded-full bg-surface p-1" aria-label="管理员视图切换">
+            <button type="button" data-view="ops" class="view-tab token-transition rounded-full px-3 py-1.5 text-xs font-medium">Outbox 观测台</button>
+            <button type="button" data-view="buyer" class="view-tab token-transition rounded-full px-3 py-1.5 text-xs font-medium">查看商城</button>
+          </nav>
+        </div>
+        <span id="auth-status" class="hidden rounded-full bg-[#EEF2FF] px-3 py-1 text-xs font-medium text-brand"></span>
+        <button id="logout-btn" type="button" class="hidden token-transition rounded-full border border-line px-3 py-1.5 text-xs font-medium text-muted hover:border-deal hover:text-deal">退出登录</button>
+      </div>
     </div>
   </header>
 
@@ -142,7 +134,7 @@
       <div id="product-grid" class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4"></div>
       <div id="product-empty" class="hidden rounded-2xl border border-dashed border-line p-10 text-center text-sm text-muted">暂无商品，请确认已执行演示种子脚本。</div>
 
-      <section class="space-y-4">
+      <section id="orders-section" class="hidden space-y-4">
         <div class="flex items-center justify-between">
           <h2 class="text-xl font-bold text-ink">我的订单</h2>
           <button id="orders-refresh-btn" type="button" class="token-transition rounded-full border border-line px-4 py-1.5 text-xs font-medium text-ink hover:border-brand hover:text-brand">刷新订单</button>
@@ -310,6 +302,7 @@
         <h2 class="text-lg font-bold text-ink">注册 / 登录</h2>
         <button id="auth-close-btn" type="button" class="flex h-9 w-9 items-center justify-center rounded-full bg-surface text-lg text-ink token-transition hover:bg-line" aria-label="关闭">✕</button>
       </div>
+      <p class="mt-1 text-xs text-muted">登录后可下单，也可以先以游客身份浏览商城。</p>
       <div class="mt-4 flex rounded-full bg-surface p-1 text-xs font-medium">
         <button type="button" data-auth-tab="login" class="auth-tab flex-1 rounded-full px-3 py-1.5 token-transition">登录</button>
         <button type="button" data-auth-tab="register" class="auth-tab flex-1 rounded-full px-3 py-1.5 token-transition">注册</button>
@@ -341,6 +334,9 @@
         </label>
         <button type="submit" class="w-full rounded-full bg-brand px-4 py-2.5 text-sm font-semibold text-white token-transition hover:bg-brandHover">注册并登录</button>
       </form>
+      <div class="mt-5 border-t border-line pt-4">
+        <button id="guest-browse-btn" type="button" class="w-full rounded-full bg-[#EEF2FF] px-4 py-2.5 text-sm font-semibold text-brand token-transition hover:bg-[#E0E7FF]">游客模式浏览 →</button>
+      </div>
     </div>
   </div>
 
@@ -352,12 +348,13 @@
 
       const TOKEN_KEY = "shophub.token";
       const USER_KEY = "shophub.user";
-      const DEMO_PASSWORD = "demo123456";
+      const GUEST_KEY = "shophub.guest";
       const DEFAULT_SHOP_NUMBER = "10001";
 
       const state = {
         token: localStorage.getItem(TOKEN_KEY) || "",
         user: null,
+        guest: sessionStorage.getItem(GUEST_KEY) === "1",
         view: "buyer",
         products: [],
         merchantProducts: [],
@@ -382,6 +379,9 @@
       try {
         state.user = JSON.parse(localStorage.getItem(USER_KEY) || "null");
       } catch (error) {
+        state.user = null;
+      }
+      if (!state.token) {
         state.user = null;
       }
 
@@ -552,21 +552,73 @@
         return Boolean(state.user && state.user.role === "MERCHANT" && state.user.shop_number);
       }
 
+      function isAdmin() {
+        return Boolean(state.user && state.user.role === "ADMIN");
+      }
+
+      function isBuyer() {
+        return Boolean(state.user && state.user.role === "BUYER");
+      }
+
+      function canAccessView(view) {
+        if (view === "buyer") {
+          return true;
+        }
+        if (view === "merchant") {
+          return isMerchant();
+        }
+        if (view === "ops") {
+          return isAdmin();
+        }
+        return false;
+      }
+
+      function defaultView() {
+        if (isAdmin()) {
+          return "ops";
+        }
+        if (isMerchant()) {
+          return "merchant";
+        }
+        return "buyer";
+      }
+
+      function requiresGuestChoice() {
+        return !state.token && !state.guest;
+      }
+
       function renderAuthState() {
+        const user = state.user;
         const status = byId("auth-status");
-        if (state.user) {
-          const roleText = state.user.role === "MERCHANT" ? "商家 · shop " + state.user.shop_number : "买家";
-          status.textContent = state.user.username + " · " + roleText;
-          status.className = "rounded-full bg-[#EEF2FF] px-3 py-1 font-medium text-brand";
-          byId("logout-btn").classList.remove("hidden");
+        byId("guest-badge").classList.toggle("hidden", Boolean(user));
+        byId("auth-open-btn").classList.toggle("hidden", Boolean(user));
+        byId("logout-btn").classList.toggle("hidden", !user);
+        byId("cart-toggle-btn").classList.toggle("hidden", Boolean(user) && !isBuyer());
+        byId("merchant-switch").classList.toggle("hidden", !isMerchant());
+        byId("admin-switch").classList.toggle("hidden", !isAdmin());
+        byId("orders-section").classList.toggle("hidden", !isBuyer());
+        if (user) {
+          let roleText = "买家";
+          if (user.role === "MERCHANT") {
+            roleText = "商家";
+          } else if (user.role === "ADMIN") {
+            roleText = "管理员";
+          }
+          status.textContent = user.username + " · " + roleText;
+          status.title = roleText;
+          status.className = "rounded-full bg-[#EEF2FF] px-3 py-1 text-xs font-medium text-brand";
         } else {
-          status.textContent = "未登录";
-          status.className = "rounded-full bg-surface px-3 py-1 font-medium text-ink";
-          byId("logout-btn").classList.add("hidden");
+          status.textContent = "";
+          status.title = "";
+          status.className = "hidden rounded-full bg-surface px-3 py-1 text-xs font-medium text-ink";
         }
         const merchant = isMerchant();
         byId("merchant-locked").classList.toggle("hidden", merchant);
         byId("merchant-workspace").classList.toggle("hidden", !merchant);
+        syncAuthModalState();
+        if (!canAccessView(state.view)) {
+          switchView("buyer");
+        }
       }
 
       function setAuth(token, user) {
@@ -592,6 +644,20 @@
         localStorage.removeItem(USER_KEY);
         renderAuthState();
         renderCouponCenterLink();
+        if (!state.guest) {
+          openAuthModal("login");
+        }
+      }
+
+      function syncAuthModalState() {
+        const closeButton = byId("auth-close-btn");
+        if (closeButton) {
+          closeButton.style.display = requiresGuestChoice() ? "none" : "";
+        }
+        const guestButton = byId("guest-browse-btn");
+        if (guestButton) {
+          guestButton.classList.toggle("hidden", Boolean(state.token));
+        }
       }
 
       function openAuthModal(tab) {
@@ -599,12 +665,27 @@
         modal.classList.remove("hidden");
         modal.style.display = "flex";
         switchAuthTab(tab || "login");
+        syncAuthModalState();
       }
 
-      function closeAuthModal() {
+      function closeAuthModal(force) {
+        if (!force && requiresGuestChoice()) {
+          showToast("请先登录 / 注册，或选择「游客模式浏览」", "info");
+          return;
+        }
         const modal = byId("auth-modal");
         modal.classList.add("hidden");
         modal.style.display = "";
+      }
+
+      function enterGuestMode() {
+        state.guest = true;
+        sessionStorage.setItem(GUEST_KEY, "1");
+        closeAuthModal(true);
+        renderAuthState();
+        renderCouponCenterLink();
+        switchView("buyer");
+        showToast("已进入游客模式，可浏览与搜索商品", "info");
       }
 
       function switchAuthTab(tab) {
@@ -625,17 +706,9 @@
         });
         setAuth(data.access_token, data.user);
         showToast("已登录：" + data.user.username, "success");
-        closeAuthModal();
+        closeAuthModal(true);
+        switchView(defaultView());
         await refreshAll();
-      }
-
-      async function demoLogin(username, view) {
-        try {
-          await login(username, DEMO_PASSWORD);
-          switchView(view);
-        } catch (error) {
-          showToast("演示账号登录失败：" + error.message + "（请先运行演示种子脚本）", "error");
-        }
       }
 
       function logout() {
@@ -657,6 +730,7 @@
         renderMerchantProducts();
         renderMerchantRefunds();
         renderCouponCenterLink();
+        switchView("buyer");
         showToast("已退出登录", "info");
       }
 
@@ -706,7 +780,7 @@
       }
 
       function loadCart() {
-        if (!state.token) {
+        if (!isBuyer()) {
           state.cart = [];
           renderCart();
           return Promise.resolve();
@@ -722,7 +796,7 @@
       }
 
       function loadAddresses() {
-        if (!state.token) {
+        if (!isBuyer()) {
           state.addresses = [];
           state.selectedAddressId = null;
           renderAddressOptions();
@@ -749,7 +823,7 @@
       }
 
       function loadOrders() {
-        if (!state.token) {
+        if (!isBuyer()) {
           state.orders = [];
           renderOrders();
           return Promise.resolve();
@@ -804,64 +878,70 @@
         return true;
       }
 
-      function loadOps() {
-        return Promise.all([
-          api("/api/v1/ops/status", { auth: false }),
-          api("/api/v1/ops/outbox", { auth: false }),
-        ])
-          .then(function (results) {
-            state.ops = results[0];
-            state.outbox = results[1] || [];
-            applyCouponPublicUrl(state.ops && state.ops.coupon_public_url);
-            renderHealth(state.ops);
-            renderOps();
+      function loadPublicConfig() {
+        return api("/api/v1/config/public", { auth: false })
+          .then(function (config) {
+            applyCouponPublicUrl(config && config.coupon_public_url);
           })
           .catch(function () {
-            renderHealth(null);
+            // Keep the previous coupon link when the public config is unavailable.
           });
       }
 
-      function renderHealth(status) {
-        const dot = byId("health-dot");
-        const text = byId("health-text");
-        if (!status) {
-          dot.className = "h-2.5 w-2.5 rounded-full bg-muted";
-          text.textContent = "coupon-hub 检测失败";
-          return;
+      function loadOps() {
+        if (!isAdmin()) {
+          state.ops = null;
+          state.outbox = [];
+          renderOps();
+          return Promise.resolve();
         }
-        const available = Boolean(status.coupon_hub_available || status.coupon_service_available);
-        dot.className = "h-2.5 w-2.5 rounded-full " + (available ? "bg-success" : "bg-warning");
-        text.textContent = available ? "coupon-hub 正常" : "coupon-hub 离线（降级可用）";
+        return Promise.all([api("/api/v1/ops/status"), api("/api/v1/ops/outbox")])
+          .then(function (results) {
+            state.ops = results[0];
+            state.outbox = results[1] || [];
+            renderOps();
+          })
+          .catch(function (error) {
+            state.ops = null;
+            state.outbox = [];
+            renderOps();
+            showToast("运维数据加载失败：" + error.message, "error");
+          });
       }
 
       function refreshAll() {
         renderAuthState();
-        const tasks = [loadProducts(), loadOps()];
-        if (state.token) {
-          tasks.push(loadCart());
-          tasks.push(loadAddresses());
-          tasks.push(loadOrders());
-          if (isMerchant()) {
-            tasks.push(loadMerchantProducts());
-            tasks.push(loadMerchantRefunds());
-          } else {
-            state.merchantProducts = [];
-            state.refunds = [];
-            renderMerchantProducts();
-            renderMerchantRefunds();
-          }
+        const tasks = [loadProducts(), loadPublicConfig()];
+        if (isBuyer()) {
+          tasks.push(loadCart(), loadAddresses(), loadOrders());
         } else {
           state.cart = [];
           state.addresses = [];
           state.orders = [];
-          state.merchantProducts = [];
-          state.refunds = [];
+          state.previews = {};
+          state.selectedCoupons = {};
+          state.allowDegrade = {};
           state.selectedAddressId = null;
+          state.checkoutPending = {};
+          state.idempotencyKeys = {};
           renderCart();
           renderAddressOptions();
           renderOrders();
+        }
+        if (isMerchant()) {
+          tasks.push(loadMerchantProducts(), loadMerchantRefunds());
+        } else {
+          state.merchantProducts = [];
+          state.refunds = [];
           renderMerchantProducts();
           renderMerchantRefunds();
+        }
+        if (isAdmin()) {
+          tasks.push(loadOps());
+        } else {
+          state.ops = null;
+          state.outbox = [];
+          renderOps();
         }
         return Promise.allSettled(tasks);
       }
@@ -918,9 +998,8 @@
         const list = byId("order-list");
         clearNode(list);
         const empty = byId("order-empty");
-        if (!state.token) {
-          empty.textContent = "登录买家账号后查看订单。";
-          empty.classList.remove("hidden");
+        if (!isBuyer()) {
+          empty.classList.add("hidden");
           return;
         }
         if (!state.orders.length) {
@@ -1223,15 +1302,21 @@
 
       function renderOps() {
         const ops = state.ops;
+        const health = byId("ops-coupon-health");
         if (ops) {
           const available = Boolean(ops.coupon_hub_available || ops.coupon_service_available);
-          const health = byId("ops-coupon-health");
           health.textContent = available ? "在线" : "离线（降级）";
           health.className = "mt-2 text-lg font-bold " + (available ? "text-success" : "text-warning");
           byId("ops-degraded-orders").textContent = String(ops.degraded_orders || 0);
           const counts = ops.outbox_counts || {};
           byId("ops-pending-count").textContent = String(counts.PENDING || 0);
           byId("ops-done-dead-count").textContent = String(counts.DONE || 0) + " / " + String(counts.DEAD || 0);
+        } else {
+          health.textContent = "—";
+          health.className = "mt-2 text-lg font-bold text-muted";
+          byId("ops-degraded-orders").textContent = "—";
+          byId("ops-pending-count").textContent = "—";
+          byId("ops-done-dead-count").textContent = "—";
         }
         const list = byId("outbox-list");
         clearNode(list);
@@ -1296,8 +1381,8 @@
         const content = byId("cart-content");
         clearNode(content);
         const empty = byId("cart-empty");
-        if (!state.token) {
-          empty.textContent = "请先登录买家账号后使用购物车。";
+        if (!isBuyer()) {
+          empty.textContent = state.token ? "请使用买家账号查看购物车。" : "请先登录买家账号后使用购物车。";
           empty.classList.remove("hidden");
           return;
         }
@@ -1473,7 +1558,7 @@
       }
 
       async function loadPreviews() {
-        if (!state.token) {
+        if (!isBuyer()) {
           return;
         }
         const groups = groupCart();
@@ -1485,9 +1570,13 @@
       }
 
       async function addToCart(product) {
-        if (!state.token) {
-          openAuthModal("login");
-          showToast("请先登录买家账号", "warning");
+        if (!isBuyer()) {
+          if (!state.token) {
+            openAuthModal("login");
+            showToast("游客模式仅支持浏览，购买请先登录或注册", "warning");
+          } else {
+            showToast("请使用买家账号下单", "warning");
+          }
           return;
         }
         const existing = state.cart.find(function (item) {
@@ -1537,9 +1626,13 @@
       }
 
       async function checkoutShop(shopNumber, items, submitButton) {
-        if (!state.token) {
-          openAuthModal("login");
-          showToast("请先登录买家账号", "warning");
+        if (!isBuyer()) {
+          if (!state.token) {
+            openAuthModal("login");
+            showToast("游客模式仅支持浏览，购买请先登录或注册", "warning");
+          } else {
+            showToast("请使用买家账号下单", "warning");
+          }
           return;
         }
         if (state.checkoutPending[shopNumber]) {
@@ -1651,14 +1744,14 @@
       }
 
       async function sweepNow() {
+        if (!isAdmin()) {
+          showToast("仅管理员可触发运维补偿", "warning");
+          return;
+        }
         try {
-          const result = await api("/api/v1/ops/sweep-now", { method: "POST", auth: false });
+          const result = await api("/api/v1/ops/sweep-now", { method: "POST" });
           showToast("已关闭 " + result.closed_orders + " 个超时订单，派发 " + result.dispatched_outbox + " 条 Outbox 事件", "success");
-          const tasks = [loadOps(), loadOrders(), loadProducts()];
-          if (state.token) {
-            tasks.push(loadCart());
-          }
-          await Promise.allSettled(tasks);
+          await Promise.allSettled([loadOps(), loadProducts()]);
         } catch (error) {
           showToast("触发失败：" + error.message, "error");
         }
@@ -1738,28 +1831,29 @@
       }
 
       function switchView(view) {
-        state.view = view;
+        const target = canAccessView(view) ? view : "buyer";
+        state.view = target;
         document.querySelectorAll("[data-view-panel]").forEach(function (panel) {
-          panel.classList.toggle("hidden", panel.dataset.viewPanel !== view);
+          panel.classList.toggle("hidden", panel.dataset.viewPanel !== target);
         });
         document.querySelectorAll(".view-tab").forEach(function (button) {
-          const active = button.dataset.view === view;
-          button.className = "view-tab token-transition rounded-full px-3 py-1.5 font-medium " + (active ? "bg-brand text-white" : "text-ink hover:text-brand");
+          const active = button.dataset.view === target;
+          button.className = "view-tab token-transition rounded-full px-3 py-1.5 text-xs font-medium " + (active ? "bg-brand text-white" : "text-ink hover:text-brand");
         });
-        if (view === "ops") {
+        byId("search-form").classList.toggle("hidden", target !== "buyer");
+        if (target === "ops") {
           loadOps();
         }
-        if (view === "merchant" && isMerchant()) {
+        if (target === "merchant") {
           loadMerchantProducts();
           loadMerchantRefunds();
         }
       }
 
       function bindEvents() {
-        byId("demo-buyer-btn").addEventListener("click", function () { demoLogin("buyer_demo", "buyer"); });
-        byId("demo-merchant-btn").addEventListener("click", function () { demoLogin("merchant_demo", "merchant"); });
         byId("auth-open-btn").addEventListener("click", function () { openAuthModal("login"); });
-        byId("auth-close-btn").addEventListener("click", closeAuthModal);
+        byId("auth-close-btn").addEventListener("click", function () { closeAuthModal(); });
+        byId("guest-browse-btn").addEventListener("click", enterGuestMode);
         byId("logout-btn").addEventListener("click", logout);
         document.querySelectorAll(".auth-tab").forEach(function (button) {
           button.addEventListener("click", function () { switchAuthTab(button.dataset.authTab); });
@@ -1788,7 +1882,8 @@
             const data = await api("/api/v1/auth/register", { method: "POST", auth: false, body: payload });
             setAuth(data.access_token, data.user);
             showToast("注册成功：" + data.user.username, "success");
-            closeAuthModal();
+            closeAuthModal(true);
+            switchView(defaultView());
             await refreshAll();
           } catch (error) {
             showToast("注册失败：" + error.message, "error");
@@ -1814,9 +1909,13 @@
           button.addEventListener("click", function () { switchView(button.dataset.view); });
         });
         byId("cart-toggle-btn").addEventListener("click", async function () {
-          if (!state.token) {
-            openAuthModal("login");
-            showToast("请先登录买家账号", "warning");
+          if (!isBuyer()) {
+            if (!state.token) {
+              openAuthModal("login");
+              showToast("游客模式仅支持浏览，购买请先登录或注册", "warning");
+            } else {
+              showToast("请使用买家账号下单", "warning");
+            }
             return;
           }
           openCart();
@@ -1850,8 +1949,8 @@
           const link = event.currentTarget;
           link.setAttribute("aria-busy", "true");
           try {
-            const status = await api("/api/v1/ops/status", { auth: false });
-            if (!applyCouponPublicUrl(status && status.coupon_public_url)) {
+            const config = await api("/api/v1/config/public", { auth: false });
+            if (!applyCouponPublicUrl(config && config.coupon_public_url)) {
               showToast("暂时无法获取优惠券中心地址，请稍后重试", "error");
               return;
             }
@@ -1887,10 +1986,13 @@
         renderProductImagePreview();
         renderAuthState();
         renderCouponCenterLink();
-        switchView("buyer");
+        switchView(defaultView());
         refreshAll();
+        if (!state.token && !state.guest) {
+          openAuthModal("login");
+        }
         window.setInterval(function () {
-          if (!document.hidden) {
+          if (!document.hidden && isAdmin()) {
             loadOps();
           }
         }, 15000);
