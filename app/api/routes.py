@@ -14,6 +14,8 @@ from fastapi import (
     Query,
     Request,
     UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,6 +29,11 @@ from app.schemas import (
     AuthTokenResponse,
     CartItemResponse,
     CartItemUpsertRequest,
+    ChatConversationCreateRequest,
+    ChatConversationResponse,
+    ChatMessageCreateRequest,
+    ChatMessageResponse,
+    ChatWsTicketResponse,
     CheckoutPreviewRequest,
     CheckoutPreviewResponse,
     LoginRequest,
@@ -46,11 +53,17 @@ from app.schemas import (
 )
 from app.services.auth_service import AuthConflictError
 from app.services.catalog_service import ForbiddenActionError, ResourceNotFoundError
+from app.services.chat_service import (
+    ChatForbiddenError,
+    ChatNotFoundError,
+    ChatValidationError,
+)
 from app.services.order_service import CouponDegradeRequiredError, OrderConflictError
 
 router = APIRouter(prefix="/api/v1", tags=["shop-hub"])
 PositivePathId = Annotated[str, Path(pattern=POSITIVE_ID_PATTERN)]
 logger = get_logger(__name__)
+_CHAT_ERRORS = (ChatForbiddenError, ChatNotFoundError, ChatValidationError)
 
 UPLOAD_CHUNK_SIZE = 64 * 1024
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -83,6 +96,17 @@ async def _read_upload_limited(upload: UploadFile, max_bytes: int) -> bytes:
             raise HTTPException(status_code=413, detail="image exceeds the size limit")
         chunks.append(chunk)
     return b"".join(chunks)
+
+
+def _chat_http_error(exc: Exception) -> HTTPException:
+    """Map chat domain exceptions to their REST status codes."""
+    if isinstance(exc, ChatForbiddenError):
+        return HTTPException(status_code=403, detail=str(exc))
+    if isinstance(exc, ChatNotFoundError):
+        return HTTPException(status_code=404, detail=str(exc))
+    if isinstance(exc, ChatValidationError):
+        return HTTPException(status_code=422, detail=str(exc))
+    return HTTPException(status_code=400, detail=str(exc))
 
 
 @router.get("/health")
@@ -406,6 +430,132 @@ async def merchant_decide_refund(
         )
     except OrderConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/chat/conversations", response_model=ChatConversationResponse)
+async def create_chat_conversation(
+    req: ChatConversationCreateRequest,
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> ChatConversationResponse:
+    try:
+        return await request.app.state.chat_service.get_or_create_conversation(
+            session, user=user, shop_number=int(req.shop_number)
+        )
+    except _CHAT_ERRORS as exc:
+        raise _chat_http_error(exc) from exc
+
+
+@router.get("/chat/conversations", response_model=list[ChatConversationResponse])
+async def list_chat_conversations(
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> list[ChatConversationResponse]:
+    try:
+        return await request.app.state.chat_service.list_conversations(session, user=user)
+    except _CHAT_ERRORS as exc:
+        raise _chat_http_error(exc) from exc
+
+
+@router.get(
+    "/chat/conversations/{conversation_id}/messages",
+    response_model=list[ChatMessageResponse],
+)
+async def list_chat_messages(
+    conversation_id: PositivePathId,
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    after_id: Annotated[str | None, Query(pattern=POSITIVE_ID_PATTERN)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> list[ChatMessageResponse]:
+    try:
+        return await request.app.state.chat_service.list_messages(
+            session,
+            user=user,
+            conversation_id=int(conversation_id),
+            after_id=int(after_id) if after_id is not None else None,
+            limit=limit,
+        )
+    except _CHAT_ERRORS as exc:
+        raise _chat_http_error(exc) from exc
+
+
+@router.post(
+    "/chat/conversations/{conversation_id}/messages",
+    response_model=ChatMessageResponse,
+    status_code=201,
+)
+async def send_chat_message(
+    conversation_id: PositivePathId,
+    req: ChatMessageCreateRequest,
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> ChatMessageResponse:
+    try:
+        return await request.app.state.chat_service.send_message(
+            session, user=user, conversation_id=int(conversation_id), req=req
+        )
+    except _CHAT_ERRORS as exc:
+        raise _chat_http_error(exc) from exc
+
+
+@router.post("/chat/conversations/{conversation_id}/read", status_code=204)
+async def mark_chat_read(
+    conversation_id: PositivePathId,
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> None:
+    try:
+        await request.app.state.chat_service.mark_read(
+            session, user=user, conversation_id=int(conversation_id)
+        )
+    except _CHAT_ERRORS as exc:
+        raise _chat_http_error(exc) from exc
+
+
+@router.post("/chat/ws-ticket", response_model=ChatWsTicketResponse)
+async def create_chat_ws_ticket(
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+) -> ChatWsTicketResponse:
+    try:
+        return await request.app.state.chat_service.issue_ws_ticket(user=user)
+    except _CHAT_ERRORS as exc:
+        raise _chat_http_error(exc) from exc
+
+
+@router.websocket("/chat/ws")
+async def chat_websocket(
+    websocket: WebSocket,
+    ticket: Annotated[str | None, Query(max_length=256)] = None,
+) -> None:
+    """Consume a one-time ticket and keep the socket alive for chat pushes."""
+    broker = websocket.app.state.chat_broker
+    await websocket.accept()
+    try:
+        identity = await broker.consume_ticket(ticket)
+    except Exception:
+        logger.exception("chat_ws_ticket_consume_failed")
+        await websocket.close(code=1011, reason="chat ticket unavailable")
+        return
+    if identity is None:
+        await websocket.close(code=4401, reason="invalid or expired ticket")
+        return
+    await broker.register(identity, websocket)
+    try:
+        while True:
+            text = await websocket.receive_text()
+            if text == "ping":
+                await websocket.send_text("pong")
+    except WebSocketDisconnect:
+        pass
+    finally:
+        await broker.unregister(identity, websocket)
 
 
 @router.get("/ops/status", response_model=OpsStatusResponse)

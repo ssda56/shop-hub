@@ -17,6 +17,8 @@ from app.core.snowflake import SnowflakeGenerator
 from app.services.auth_service import AuthService
 from app.services.background_tasks import BackgroundSweepers
 from app.services.catalog_service import CatalogService
+from app.services.chat_broker import ChatBroker
+from app.services.chat_service import ChatService
 from app.services.order_service import OrderService
 
 logger = get_logger(__name__)
@@ -40,6 +42,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         worker_id=settings.snowflake_worker_id,
     )
     sweepers = BackgroundSweepers(db, coupon_client, settings)
+    chat_broker = ChatBroker(settings)
 
     app.state.settings = settings
     app.state.db = db
@@ -48,8 +51,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.catalog_service = CatalogService()
     app.state.order_service = OrderService(coupon_client, id_gen, settings)
     app.state.sweepers = sweepers
+    app.state.chat_broker = chat_broker
+    app.state.chat_service = ChatService(chat_broker, settings)
 
     await sweepers.start()
+    await chat_broker.start()
     logger.info(
         "shop_hub_started",
         env=settings.app_env,
@@ -57,6 +63,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     yield
 
+    await chat_broker.close()
     await sweepers.stop()
     await coupon_client.aclose()
     await db.close()

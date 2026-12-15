@@ -83,3 +83,20 @@ def test_coupon_public_url_validation_and_normalization() -> None:
 def test_resolved_coupon_public_url_falls_back_to_base_url() -> None:
     cfg = Settings(coupon_public_url=None, coupon_base_url="http://127.0.0.1:8001/")
     assert cfg.resolved_coupon_public_url == "http://127.0.0.1:8001"
+
+
+def test_redis_and_chat_settings_validation() -> None:
+    assert Settings(redis_url="").redis_url is None
+    assert Settings(redis_url="   ").redis_url is None
+    assert Settings(redis_url=" redis://127.0.0.1:6379/1 ").redis_url == "redis://127.0.0.1:6379/1"
+    assert (
+        Settings(redis_url="rediss://redis.example.com/1").redis_url
+        == "rediss://redis.example.com/1"
+    )
+    for invalid in ("http://127.0.0.1:6379/1", "redis://", "redis:///1"):
+        with pytest.raises(ValueError, match="redis"):
+            Settings(redis_url=invalid)
+    with pytest.raises(ValueError, match="positive"):
+        Settings(chat_ws_ticket_ttl_seconds=0)
+    with pytest.raises(ValueError, match="positive"):
+        Settings(chat_max_message_length=0)

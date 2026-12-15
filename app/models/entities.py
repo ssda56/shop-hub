@@ -1,4 +1,4 @@
-"""All 8 core ORM models for `shop_db`."""
+"""Core ORM models for `shop_db`."""
 
 from datetime import datetime
 from decimal import Decimal
@@ -160,3 +160,35 @@ class CouponOutbox(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=now_mysql_naive, onupdate=now_mysql_naive
     )
+
+
+class ChatConversation(Base):
+    __tablename__ = "t_chat_conversation"
+    __table_args__ = (UniqueConstraint("buyer_id", "shop_number", name="uk_chat_buyer_shop"),)
+
+    id: Mapped[int] = mapped_column(AutoBigInt, primary_key=True, autoincrement=True)
+    buyer_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    shop_number: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    last_message_preview: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    last_message_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    buyer_unread_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    merchant_unread_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now_mysql_naive)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=now_mysql_naive, onupdate=now_mysql_naive
+    )
+
+
+class ChatMessage(Base):
+    __tablename__ = "t_chat_message"
+    __table_args__ = (Index("idx_chat_conv_id", "conversation_id", "id"),)
+
+    id: Mapped[int] = mapped_column(AutoBigInt, primary_key=True, autoincrement=True)
+    conversation_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    sender_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    sender_role: Mapped[str] = mapped_column(String(16), nullable=False)
+    msg_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    content: Mapped[str] = mapped_column(String(1000), nullable=False)
+    order_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    order_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now_mysql_naive)

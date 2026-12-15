@@ -4,6 +4,8 @@ from app.models.base import Base
 from app.models.entities import (
     Address,
     CartItem,
+    ChatConversation,
+    ChatMessage,
     CouponOutbox,
     Order,
     OrderItem,
@@ -16,6 +18,8 @@ __all__ = [
     "Address",
     "Base",
     "CartItem",
+    "ChatConversation",
+    "ChatMessage",
     "CouponOutbox",
     "Order",
     "OrderItem",

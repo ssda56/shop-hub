@@ -2,9 +2,9 @@
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.core.security import UserRole
 
@@ -203,3 +203,48 @@ class OpsStatusResponse(BaseModel):
     degraded_orders: int
     outbox_counts: dict[str, int]
     coupon_public_url: str
+
+
+class ChatConversationCreateRequest(BaseModel):
+    shop_number: PositiveId
+
+
+class ChatMessageCreateRequest(BaseModel):
+    msg_type: Literal["TEXT", "ORDER_CARD"] = "TEXT"
+    content: str = Field(default="", max_length=1000)
+    order_id: PositiveId | None = None
+
+    @model_validator(mode="after")
+    def validate_message_payload(self) -> Self:
+        if self.msg_type == "TEXT" and not self.content.strip():
+            raise ValueError("TEXT messages require non-empty content")
+        if self.msg_type == "ORDER_CARD" and self.order_id is None:
+            raise ValueError("ORDER_CARD messages require order_id")
+        return self
+
+
+class ChatMessageResponse(BaseModel):
+    id: str
+    conversation_id: str
+    sender_id: str
+    sender_role: str
+    msg_type: str
+    content: str
+    order_id: str | None = None
+    order_snapshot: dict[str, Any] | None = None
+    created_at: datetime
+
+
+class ChatConversationResponse(BaseModel):
+    id: str
+    buyer_id: str
+    buyer_username: str
+    shop_number: str
+    last_message_preview: str
+    last_message_at: datetime | None = None
+    unread_count: int
+
+
+class ChatWsTicketResponse(BaseModel):
+    ticket: str
+    expires_in: int

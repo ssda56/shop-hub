@@ -58,6 +58,11 @@ class Settings(BaseSettings):
     upload_dir: Path = Path("./data/uploads")
     max_image_size_mb: int = 5
 
+    # Chat (Redis Pub/Sub is optional; in-process broker fallback when unset)
+    redis_url: str | None = None
+    chat_ws_ticket_ttl_seconds: int = 30
+    chat_max_message_length: int = 1000
+
     @field_validator("db_name")
     @classmethod
     def validate_db_name(cls, value: str) -> str:
@@ -84,6 +89,23 @@ class Settings(BaseSettings):
         remainder = candidate.split("://", 1)[1]
         return f"{parsed.scheme.lower()}://{remainder}"
 
+    @field_validator("redis_url", mode="before")
+    @classmethod
+    def validate_redis_url(cls, value: object) -> str | None:
+        """Normalize the optional Redis URL and reject non-Redis schemes."""
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError("redis_url must be a string")
+        candidate = value.strip()
+        if not candidate:
+            return None
+        parsed = urlparse(candidate)
+        if parsed.scheme.lower() not in {"redis", "rediss"} or not parsed.netloc:
+            raise ValueError("redis_url must use redis:// or rediss://")
+        remainder = candidate.split("://", 1)[1]
+        return f"{parsed.scheme.lower()}://{remainder}"
+
     @field_validator(
         "order_expire_minutes",
         "timeout_sweep_interval_seconds",
@@ -91,6 +113,8 @@ class Settings(BaseSettings):
         "outbox_max_retries",
         "jwt_expire_minutes",
         "max_image_size_mb",
+        "chat_ws_ticket_ttl_seconds",
+        "chat_max_message_length",
     )
     @classmethod
     def validate_positive_int(cls, value: int) -> int:

@@ -90,6 +90,12 @@
           🛒 购物车
           <span id="cart-count" class="flex h-5 min-w-5 items-center justify-center rounded-full bg-deal px-1.5 text-[11px] font-bold text-white">0</span>
         </button>
+        <button id="buyer-chat-btn" type="button" class="relative hidden shrink-0 rounded-full border border-line px-4 py-2 text-sm font-medium text-ink token-transition hover:border-brand hover:text-brand">
+          💬 客服
+          <span id="buyer-chat-unread-wrap" class="hidden absolute -right-1 -top-1">
+            <span id="buyer-chat-unread" class="flex h-4 min-w-4 items-center justify-center rounded-full bg-deal px-1 text-[10px] font-bold text-white">0</span>
+          </span>
+        </button>
         <div id="merchant-switch" class="hidden">
           <nav class="flex items-center gap-1 rounded-full bg-surface p-1" aria-label="商家视图切换">
             <button type="button" data-view="merchant" class="view-tab token-transition rounded-full px-3 py-1.5 text-xs font-medium">商家工作台</button>
@@ -209,6 +215,34 @@
           <div id="merchant-refund-list" class="mt-4 space-y-3"></div>
           <div id="merchant-refund-empty" class="mt-4 rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">暂无待审退款申请。</div>
         </div>
+        <div id="merchant-chat-module" class="rounded-2xl border border-line bg-white p-5 soft-shadow">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-lg font-bold text-ink">客服消息</h2>
+              <p class="mt-0.5 text-xs text-muted">查看买家咨询、回复消息与订单卡片</p>
+            </div>
+            <span id="merchant-chat-unread" class="hidden rounded-full bg-deal px-2.5 py-1 text-[11px] font-bold text-white">0 条未读</span>
+          </div>
+          <div class="mt-4 grid gap-4 lg:grid-cols-[280px_1fr]">
+            <div class="rounded-xl border border-line bg-surface p-3">
+              <div class="flex items-center justify-between">
+                <div class="text-xs font-semibold text-muted">买家会话</div>
+                <button id="merchant-chat-refresh-btn" type="button" class="text-[11px] font-medium text-brand">刷新</button>
+              </div>
+              <div id="merchant-chat-conversations" class="scrollbar-thin mt-2 max-h-[420px] space-y-2 overflow-y-auto"></div>
+            </div>
+            <div class="flex min-h-[420px] min-w-0 flex-col rounded-xl border border-line bg-white">
+              <div id="merchant-chat-header" class="border-b border-line px-4 py-3 text-sm font-semibold text-ink">请选择买家会话</div>
+              <div id="merchant-chat-messages" class="scrollbar-thin flex-1 space-y-3 overflow-y-auto px-4 py-3" style="max-height: 340px;"></div>
+              <div id="merchant-chat-form-wrap" class="hidden border-t border-line p-3">
+                <form id="merchant-chat-form" class="flex items-center gap-2">
+                  <input id="merchant-chat-input" type="text" maxlength="1000" placeholder="输入回复，Enter 发送…" class="w-full rounded-full border border-line px-4 py-2 text-sm text-ink outline-none focus:border-brand" autocomplete="off" />
+                  <button id="merchant-chat-send-btn" type="submit" class="shrink-0 rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white token-transition hover:bg-brandHover disabled:cursor-not-allowed disabled:opacity-60">发送</button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -296,6 +330,36 @@
     </div>
   </aside>
 
+  <div id="chat-overlay" class="fixed inset-0 z-40 hidden bg-black/30"></div>
+  <aside id="chat-drawer" class="fixed right-0 top-0 z-50 flex h-full w-full max-w-2xl translate-x-full flex-col border-l border-line bg-white shadow-2xl transition-transform duration-[250ms] ease-[cubic-bezier(0.3,0,0,1)]" aria-label="在线客服">
+    <div class="flex items-center justify-between border-b border-line px-5 py-4">
+      <div>
+        <h2 class="text-lg font-bold text-ink">在线客服</h2>
+        <p class="text-xs text-muted">与商家实时沟通，支持发送订单卡片</p>
+      </div>
+      <button id="chat-close-btn" type="button" class="flex h-9 w-9 items-center justify-center rounded-full bg-surface text-lg text-ink token-transition hover:bg-line" aria-label="关闭客服">✕</button>
+    </div>
+    <div class="flex min-h-0 flex-1 gap-4 overflow-hidden px-5 py-4">
+      <div class="hidden w-40 shrink-0 flex-col sm:flex">
+        <div class="text-xs font-semibold text-muted">我的会话</div>
+        <div id="buyer-chat-conversations" class="scrollbar-thin mt-2 flex-1 space-y-2 overflow-y-auto"></div>
+      </div>
+      <div class="flex min-w-0 flex-1 flex-col rounded-2xl border border-line">
+        <div id="buyer-chat-header" class="border-b border-line px-4 py-3 text-sm font-semibold text-ink">请选择会话</div>
+        <div id="buyer-chat-messages" class="scrollbar-thin flex-1 space-y-3 overflow-y-auto px-4 py-3"></div>
+        <div id="buyer-chat-order-wrap" class="hidden px-4 pb-2">
+          <button id="buyer-chat-order-btn" type="button" class="w-full rounded-full border border-line px-3 py-2 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-60">发送此订单卡片</button>
+        </div>
+        <div id="buyer-chat-form-wrap" class="hidden border-t border-line p-3">
+          <form id="buyer-chat-form" class="flex items-center gap-2">
+            <input id="buyer-chat-input" type="text" maxlength="1000" placeholder="输入消息，Enter 发送…" class="w-full rounded-full border border-line px-4 py-2 text-sm text-ink outline-none focus:border-brand" autocomplete="off" />
+            <button id="buyer-chat-send-btn" type="submit" class="shrink-0 rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white token-transition hover:bg-brandHover disabled:cursor-not-allowed disabled:opacity-60">发送</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </aside>
+
   <div id="auth-modal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-black/30 p-4">
     <div class="w-full max-w-md rounded-2xl bg-white p-6 soft-shadow">
       <div class="flex items-center justify-between">
@@ -374,6 +438,18 @@
         idempotencyKeys: {},
         editingProductId: null,
         productImageUrl: null,
+        chatConversations: [],
+        chatMessages: [],
+        activeChatConversationId: null,
+        chatOrderShortcut: null,
+        chatLastMessageIds: {},
+        chatSending: false,
+        chatSocket: null,
+        chatSocketWanted: false,
+        chatSocketGeneration: 0,
+        chatReconnectAttempts: 0,
+        chatReconnectTimer: null,
+        chatHeartbeatTimer: null,
       };
 
       try {
@@ -560,6 +636,10 @@
         return Boolean(state.user && state.user.role === "BUYER");
       }
 
+      function isChatParticipant() {
+        return isBuyer() || isMerchant();
+      }
+
       function canAccessView(view) {
         if (view === "buyer") {
           return true;
@@ -597,6 +677,7 @@
         byId("merchant-switch").classList.toggle("hidden", !isMerchant());
         byId("admin-switch").classList.toggle("hidden", !isAdmin());
         byId("orders-section").classList.toggle("hidden", !isBuyer());
+        byId("buyer-chat-btn").classList.toggle("hidden", !isBuyer());
         if (user) {
           let roleText = "买家";
           if (user.role === "MERCHANT") {
@@ -633,8 +714,10 @@
         state.checkoutPending = {};
         state.idempotencyKeys = {};
         resetProductForm();
+        resetChatState();
         renderAuthState();
         renderCouponCenterLink();
+        startChatSocket();
       }
 
       function clearAuth() {
@@ -642,6 +725,7 @@
         state.user = null;
         localStorage.removeItem(TOKEN_KEY);
         localStorage.removeItem(USER_KEY);
+        resetChatState();
         renderAuthState();
         renderCouponCenterLink();
         if (!state.guest) {
@@ -943,6 +1027,16 @@
           state.outbox = [];
           renderOps();
         }
+        if (isChatParticipant()) {
+          tasks.push(loadChatConversations());
+        } else {
+          state.chatConversations = [];
+          state.chatMessages = [];
+          state.activeChatConversationId = null;
+          state.chatOrderShortcut = null;
+          state.chatLastMessageIds = {};
+          renderChatWorkspace();
+        }
         return Promise.allSettled(tasks);
       }
 
@@ -1058,6 +1152,10 @@
           refund.addEventListener("click", function () { orderAction(order.order_id, "refund"); });
           actions.appendChild(refund);
         }
+        const contact = createEl("button", "rounded-full border border-line px-4 py-2 text-xs font-semibold text-ink token-transition hover:border-brand hover:text-brand", "联系客服");
+        contact.type = "button";
+        contact.addEventListener("click", function () { openOrderChat(order); });
+        actions.appendChild(contact);
         if (actions.children.length) {
           card.appendChild(actions);
         }
@@ -1348,6 +1446,575 @@
       }
 
       function groupCart() {
+      function formatChatTimestamp(value) {
+        if (!value) {
+          return "";
+        }
+        return String(value).replace("T", " ").slice(0, 16);
+      }
+
+      function chatSenderLabel(message) {
+        if (state.user && String(message.sender_id) === String(state.user.user_id)) {
+          return "我";
+        }
+        return message.sender_role === "MERCHANT" ? "商家" : "买家";
+      }
+
+      function formatChatItems(summary) {
+        if (Array.isArray(summary)) {
+          return summary.map(function (item) {
+            if (item && typeof item === "object") {
+              return String(item.title || item.title_snapshot || item.name || "商品") + " × " + String(item.quantity || 1);
+            }
+            return String(item);
+          }).join("；");
+        }
+        return summary ? String(summary) : "";
+      }
+
+      function buildChatOrderCard(snapshot) {
+        const card = createEl("div", "rounded-xl border border-line bg-white p-3 text-ink");
+        const top = createEl("div", "flex flex-wrap items-center justify-between gap-2");
+        top.appendChild(createEl("div", "text-sm font-semibold text-ink", "订单 #" + String(snapshot.order_id || "")));
+        if (snapshot.status) {
+          top.appendChild(statusBadge(snapshot.status));
+        }
+        card.appendChild(top);
+        const meta = createEl("div", "mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted");
+        meta.appendChild(createEl("span", "", "实付 " + money(snapshot.payable_amount)));
+        meta.appendChild(createEl("span", "", "退款状态：" + (snapshot.refund_status || "无退款")));
+        card.appendChild(meta);
+        const items = formatChatItems(snapshot.items_summary);
+        if (items) {
+          card.appendChild(createEl("div", "mt-2 text-xs text-ink", items));
+        }
+        return card;
+      }
+
+      function buildChatMessageNode(message) {
+        const mine = state.user && String(message.sender_id) === String(state.user.user_id);
+        const row = createEl("div", "flex " + (mine ? "justify-end" : "justify-start"));
+        const column = createEl("div", "max-w-[85%] space-y-1");
+        if (message.msg_type === "ORDER_CARD" && message.order_snapshot) {
+          column.appendChild(buildChatOrderCard(message.order_snapshot));
+        } else {
+          column.appendChild(createEl("div", "whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm " + (mine ? "bg-brand text-white" : "bg-surface text-ink"), message.content));
+        }
+        column.appendChild(createEl("div", "text-[10px] text-muted " + (mine ? "text-right" : ""), chatSenderLabel(message) + " · " + formatChatTimestamp(message.created_at)));
+        row.appendChild(column);
+        return row;
+      }
+
+      function renderChatMessageList(container, emptyText) {
+        clearNode(container);
+        if (!state.chatMessages.length) {
+          container.appendChild(createEl("div", "py-8 text-center text-xs text-muted", emptyText));
+          return;
+        }
+        state.chatMessages.forEach(function (message) {
+          container.appendChild(buildChatMessageNode(message));
+        });
+        container.scrollTop = container.scrollHeight;
+      }
+
+      function renderChatConversationList(container, mode) {
+        clearNode(container);
+        if (!state.chatConversations.length) {
+          const emptyText = mode === "buyer" ? "暂无会话，可在订单中点击「联系客服」" : "暂无买家会话";
+          container.appendChild(createEl("div", "rounded-lg border border-dashed border-line p-3 text-center text-[11px] text-muted", emptyText));
+          return;
+        }
+        state.chatConversations.forEach(function (conversation) {
+          const active = String(conversation.id) === String(state.activeChatConversationId);
+          const button = createEl("button", "w-full rounded-xl border px-3 py-2 text-left text-xs token-transition " + (active ? "border-brand bg-[#EEF2FF]" : "border-line bg-white hover:border-brand"));
+          button.type = "button";
+          const top = createEl("div", "flex items-center justify-between gap-2");
+          const label = mode === "buyer" ? "店铺 #" + conversation.shop_number : (conversation.buyer_username || "买家");
+          top.appendChild(createEl("span", "truncate font-semibold text-ink", label));
+          if (Number(conversation.unread_count || 0) > 0) {
+            top.appendChild(createEl("span", "flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-deal px-1 text-[10px] font-bold text-white", String(conversation.unread_count)));
+          }
+          button.appendChild(top);
+          button.appendChild(createEl("div", "mt-1 truncate text-[11px] text-muted", conversation.last_message_preview || "暂无消息"));
+          const time = formatChatTimestamp(conversation.last_message_at);
+          if (time) {
+            button.appendChild(createEl("div", "mt-1 text-[10px] text-muted", time));
+          }
+          button.addEventListener("click", function () { openChatConversation(conversation.id); });
+          container.appendChild(button);
+        });
+      }
+
+      function updateChatUnreadBadges() {
+        const total = (state.chatConversations || []).reduce(function (sum, conversation) {
+          return sum + Number(conversation.unread_count || 0);
+        }, 0);
+        const buyerWrap = byId("buyer-chat-unread-wrap");
+        const buyerBadge = byId("buyer-chat-unread");
+        if (buyerWrap && buyerBadge) {
+          buyerWrap.classList.toggle("hidden", total <= 0);
+          buyerBadge.textContent = total > 99 ? "99+" : String(total);
+        }
+        const merchantBadge = byId("merchant-chat-unread");
+        if (merchantBadge) {
+          merchantBadge.classList.toggle("hidden", total <= 0);
+          merchantBadge.textContent = total + " 条未读";
+        }
+      }
+
+      function chatActiveConversation() {
+        return (state.chatConversations || []).find(function (conversation) {
+          return String(conversation.id) === String(state.activeChatConversationId);
+        }) || null;
+      }
+
+      function isChatViewingConversation(conversationId) {
+        if (String(state.activeChatConversationId) !== String(conversationId)) {
+          return false;
+        }
+        if (isBuyer()) {
+          return !byId("chat-drawer").classList.contains("translate-x-full");
+        }
+        if (isMerchant()) {
+          return state.view === "merchant";
+        }
+        return false;
+      }
+
+      function renderChatPanels() {
+        const active = chatActiveConversation();
+        byId("buyer-chat-header").textContent = active ? "店铺 #" + active.shop_number : "请选择会话";
+        byId("merchant-chat-header").textContent = active ? "买家 " + (active.buyer_username || "买家") + " · 店铺 #" + active.shop_number : "请选择买家会话";
+        const emptyText = active ? "还没有消息，发一条消息打个招呼吧。" : "请选择会话后查看消息。";
+        renderChatMessageList(byId("buyer-chat-messages"), emptyText);
+        renderChatMessageList(byId("merchant-chat-messages"), emptyText);
+        byId("buyer-chat-form-wrap").classList.toggle("hidden", !active);
+        byId("merchant-chat-form-wrap").classList.toggle("hidden", !active);
+        const shortcut = state.chatOrderShortcut;
+        const showOrder = Boolean(active && shortcut && String(shortcut.shop_number) === String(active.shop_number));
+        byId("buyer-chat-order-wrap").classList.toggle("hidden", !showOrder);
+        byId("buyer-chat-order-btn").textContent = showOrder ? "发送此订单卡片 #" + shortcut.order_id : "发送此订单卡片";
+        const disabled = !active || state.chatSending;
+        byId("buyer-chat-send-btn").disabled = disabled;
+        byId("merchant-chat-send-btn").disabled = disabled;
+        byId("buyer-chat-order-btn").disabled = disabled;
+        updateChatUnreadBadges();
+      }
+
+      function renderChatWorkspace() {
+        renderChatConversationList(byId("buyer-chat-conversations"), "buyer");
+        renderChatConversationList(byId("merchant-chat-conversations"), "merchant");
+        renderChatPanels();
+      }
+
+      function loadChatConversations() {
+        if (!isChatParticipant()) {
+          state.chatConversations = [];
+          renderChatWorkspace();
+          return Promise.resolve();
+        }
+        return api("/api/v1/chat/conversations")
+          .then(function (conversations) {
+            state.chatConversations = conversations || [];
+            if (state.activeChatConversationId && !chatActiveConversation()) {
+              state.activeChatConversationId = null;
+              state.chatMessages = [];
+            }
+            renderChatWorkspace();
+          })
+          .catch(function (error) {
+            if (error.status !== 401 && error.status !== 403) {
+              showToast("客服会话加载失败：" + error.message, "error");
+            }
+          });
+      }
+
+      function updateChatLastMessageId(conversationId) {
+        if (!state.chatMessages.length) {
+          return;
+        }
+        state.chatLastMessageIds[String(conversationId)] = String(state.chatMessages[state.chatMessages.length - 1].id);
+      }
+
+      function loadChatMessages(conversationId, options) {
+        const opts = options || {};
+        let query = "";
+        if (opts.afterId) {
+          query = "?after_id=" + encodeURIComponent(String(opts.afterId));
+        }
+        return api("/api/v1/chat/conversations/" + conversationId + "/messages" + query)
+          .then(function (messages) {
+            if (String(state.activeChatConversationId) !== String(conversationId)) {
+              return;
+            }
+            const incoming = messages || [];
+            if (opts.afterId) {
+              const known = new Set(state.chatMessages.map(function (message) { return String(message.id); }));
+              incoming.forEach(function (message) {
+                if (!known.has(String(message.id))) {
+                  state.chatMessages.push(message);
+                  known.add(String(message.id));
+                }
+              });
+            } else {
+              state.chatMessages = incoming;
+            }
+            updateChatLastMessageId(conversationId);
+            renderChatPanels();
+          })
+          .catch(function (error) {
+            showToast("聊天记录加载失败：" + error.message, "error");
+          });
+      }
+
+      function appendChatMessage(message, conversationId) {
+        const targetId = String(conversationId || (message && message.conversation_id) || "");
+        if (!message || !targetId || String(state.activeChatConversationId) !== targetId) {
+          return false;
+        }
+        const exists = state.chatMessages.some(function (item) {
+          return String(item.id) === String(message.id);
+        });
+        if (exists) {
+          return false;
+        }
+        state.chatMessages.push(message);
+        state.chatLastMessageIds[targetId] = String(message.id);
+        renderChatPanels();
+        return true;
+      }
+
+      function markChatConversationRead(conversationId) {
+        return api("/api/v1/chat/conversations/" + conversationId + "/read", { method: "POST" })
+          .then(function () {
+            state.chatConversations.forEach(function (conversation) {
+              if (String(conversation.id) === String(conversationId)) {
+                conversation.unread_count = 0;
+              }
+            });
+            renderChatWorkspace();
+          })
+          .catch(function () {
+            // Unread badges refresh from the next conversation list fetch.
+          });
+      }
+
+      async function openChatConversation(conversationId, options) {
+        const opts = options || {};
+        const conversation = state.chatConversations.find(function (item) {
+          return String(item.id) === String(conversationId);
+        });
+        if (!conversation) {
+          return;
+        }
+        state.activeChatConversationId = String(conversation.id);
+        state.chatMessages = [];
+        if (!opts.keepShortcut) {
+          state.chatOrderShortcut = null;
+        }
+        renderChatWorkspace();
+        await Promise.allSettled([
+          loadChatMessages(conversation.id),
+          markChatConversationRead(conversation.id),
+        ]);
+        renderChatWorkspace();
+      }
+
+      function openChatDrawer() {
+        closeCart();
+        byId("chat-overlay").classList.remove("hidden");
+        byId("chat-drawer").classList.remove("translate-x-full");
+      }
+
+      function closeChatDrawer() {
+        byId("chat-drawer").classList.add("translate-x-full");
+        byId("chat-overlay").classList.add("hidden");
+      }
+
+      async function openBuyerChat() {
+        if (!isBuyer()) {
+          return;
+        }
+        openChatDrawer();
+        await loadChatConversations();
+        if (!state.activeChatConversationId && state.chatConversations.length) {
+          await openChatConversation(state.chatConversations[0].id);
+          return;
+        }
+        if (state.activeChatConversationId) {
+          await Promise.allSettled([
+            loadChatMessages(state.activeChatConversationId),
+            markChatConversationRead(state.activeChatConversationId),
+          ]);
+        }
+        renderChatWorkspace();
+      }
+
+      async function ensureBuyerConversation(shopNumber) {
+        const existing = state.chatConversations.find(function (conversation) {
+          return String(conversation.shop_number) === String(shopNumber);
+        });
+        if (existing) {
+          return existing;
+        }
+        const created = await api("/api/v1/chat/conversations", {
+          method: "POST",
+          body: { shop_number: String(shopNumber) },
+        });
+        state.chatConversations.unshift(created);
+        return created;
+      }
+
+      async function openOrderChat(order) {
+        if (!isBuyer()) {
+          return;
+        }
+        try {
+          const conversation = await ensureBuyerConversation(order.shop_number);
+          state.chatOrderShortcut = {
+            order_id: String(order.order_id),
+            shop_number: String(order.shop_number),
+          };
+          openChatDrawer();
+          await loadChatConversations();
+          await openChatConversation(conversation.id, { keepShortcut: true });
+        } catch (error) {
+          showToast("打开客服会话失败：" + error.message, "error");
+        }
+      }
+
+      async function sendChatMessage(payload) {
+        const conversationId = state.activeChatConversationId;
+        if (!conversationId) {
+          showToast("请先选择或创建客服会话", "warning");
+          return false;
+        }
+        if (state.chatSending) {
+          return false;
+        }
+        state.chatSending = true;
+        renderChatPanels();
+        try {
+          const message = await api(
+            "/api/v1/chat/conversations/" + conversationId + "/messages",
+            { method: "POST", body: payload }
+          );
+          appendChatMessage(message, conversationId);
+          loadChatConversations();
+          return true;
+        } catch (error) {
+          showToast("消息发送失败：" + error.message, "error");
+          return false;
+        } finally {
+          state.chatSending = false;
+          renderChatPanels();
+        }
+      }
+
+      async function submitBuyerChat(event) {
+        event.preventDefault();
+        const input = byId("buyer-chat-input");
+        const content = input.value.trim();
+        if (!content) {
+          return;
+        }
+        const sent = await sendChatMessage({ msg_type: "TEXT", content: content });
+        if (sent) {
+          input.value = "";
+        }
+      }
+
+      async function submitMerchantChat(event) {
+        event.preventDefault();
+        const input = byId("merchant-chat-input");
+        const content = input.value.trim();
+        if (!content) {
+          return;
+        }
+        const sent = await sendChatMessage({ msg_type: "TEXT", content: content });
+        if (sent) {
+          input.value = "";
+        }
+      }
+
+      function chatWebSocketUrl(ticket) {
+        const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+        return protocol + "//" + window.location.host + "/api/v1/chat/ws?ticket=" + encodeURIComponent(ticket);
+      }
+
+      function stopChatSocket() {
+        state.chatSocketWanted = false;
+        state.chatSocketGeneration += 1;
+        if (state.chatReconnectTimer) {
+          window.clearTimeout(state.chatReconnectTimer);
+          state.chatReconnectTimer = null;
+        }
+        if (state.chatHeartbeatTimer) {
+          window.clearInterval(state.chatHeartbeatTimer);
+          state.chatHeartbeatTimer = null;
+        }
+        const socket = state.chatSocket;
+        state.chatSocket = null;
+        if (socket) {
+          try {
+            socket.close();
+          } catch (error) {
+            // Socket was already closing.
+          }
+        }
+        state.chatReconnectAttempts = 0;
+      }
+
+      function startChatSocket() {
+        if (!isChatParticipant() || !state.token) {
+          stopChatSocket();
+          return;
+        }
+        if (state.chatSocketWanted) {
+          return;
+        }
+        state.chatSocketWanted = true;
+        state.chatReconnectAttempts = 0;
+        connectChatSocket();
+      }
+
+      async function connectChatSocket() {
+        if (!state.chatSocketWanted || !isChatParticipant() || !state.token) {
+          return;
+        }
+        const generation = state.chatSocketGeneration;
+        try {
+          const ticket = await api("/api/v1/chat/ws-ticket", { method: "POST" });
+          if (!state.chatSocketWanted || generation !== state.chatSocketGeneration) {
+            return;
+          }
+          const socket = new WebSocket(chatWebSocketUrl(ticket.ticket));
+          state.chatSocket = socket;
+          socket.addEventListener("open", function () {
+            if (state.chatSocket !== socket) {
+              return;
+            }
+            state.chatReconnectAttempts = 0;
+            startChatHeartbeat(socket, generation);
+            syncChatAfterReconnect();
+          });
+          socket.addEventListener("message", function (event) {
+            if (state.chatSocket !== socket) {
+              return;
+            }
+            handleChatSocketPayload(event.data);
+          });
+          socket.addEventListener("close", function () {
+            if (state.chatSocket === socket) {
+              state.chatSocket = null;
+              if (state.chatHeartbeatTimer) {
+                window.clearInterval(state.chatHeartbeatTimer);
+                state.chatHeartbeatTimer = null;
+              }
+            }
+            if (state.chatSocketWanted && generation === state.chatSocketGeneration) {
+              scheduleChatReconnect();
+            }
+          });
+          socket.addEventListener("error", function () {
+            // The close event drives reconnection.
+          });
+        } catch (error) {
+          if (!state.chatSocketWanted || generation !== state.chatSocketGeneration) {
+            return;
+          }
+          if (error.status === 401 || error.status === 403) {
+            stopChatSocket();
+            return;
+          }
+          scheduleChatReconnect();
+        }
+      }
+
+      function scheduleChatReconnect() {
+        if (state.chatReconnectTimer || !state.chatSocketWanted) {
+          return;
+        }
+        const delay = Math.min(30000, 1000 * Math.pow(2, state.chatReconnectAttempts));
+        state.chatReconnectAttempts += 1;
+        state.chatReconnectTimer = window.setTimeout(function () {
+          state.chatReconnectTimer = null;
+          connectChatSocket();
+        }, delay);
+      }
+
+      function startChatHeartbeat(socket, generation) {
+        if (state.chatHeartbeatTimer) {
+          window.clearInterval(state.chatHeartbeatTimer);
+        }
+        state.chatHeartbeatTimer = window.setInterval(function () {
+          if (
+            state.chatSocket === socket &&
+            socket.readyState === WebSocket.OPEN &&
+            generation === state.chatSocketGeneration
+          ) {
+            try {
+              socket.send("ping");
+            } catch (error) {
+              // The close handler will schedule reconnection.
+            }
+          }
+        }, 25000);
+      }
+
+      async function syncChatAfterReconnect() {
+        await loadChatConversations();
+        const active = state.activeChatConversationId;
+        if (!active) {
+          return;
+        }
+        const lastId = state.chatLastMessageIds[String(active)];
+        await loadChatMessages(active, lastId ? { afterId: lastId } : {});
+      }
+
+      function handleChatSocketPayload(raw) {
+        if (raw === "pong") {
+          return;
+        }
+        let payload = null;
+        try {
+          payload = JSON.parse(raw);
+        } catch (error) {
+          return;
+        }
+        if (!payload || payload.type !== "chat_message") {
+          return;
+        }
+        const conversationId = String(payload.conversation_id || "");
+        const message = payload.message;
+        if (!conversationId || !message) {
+          return;
+        }
+        const activeId = state.activeChatConversationId;
+        if (String(activeId) === conversationId) {
+          appendChatMessage(message, conversationId);
+          if (isChatViewingConversation(conversationId) && state.user && String(message.sender_id) !== String(state.user.user_id)) {
+            markChatConversationRead(conversationId).then(function () {
+              loadChatConversations();
+            });
+            return;
+          }
+        }
+        loadChatConversations();
+      }
+
+      function resetChatState() {
+        stopChatSocket();
+        state.chatConversations = [];
+        state.chatMessages = [];
+        state.activeChatConversationId = null;
+        state.chatOrderShortcut = null;
+        state.chatLastMessageIds = {};
+        state.chatSending = false;
+        closeChatDrawer();
+        renderChatWorkspace();
+      }
+
         const groups = new Map();
         state.cart.forEach(function (item) {
           const shop = String(item.shop_number);
@@ -1909,6 +2576,7 @@
           button.addEventListener("click", function () { switchView(button.dataset.view); });
         });
         byId("cart-toggle-btn").addEventListener("click", async function () {
+          closeChatDrawer();
           if (!isBuyer()) {
             if (!state.token) {
               openAuthModal("login");
@@ -1924,6 +2592,36 @@
         });
         byId("cart-close-btn").addEventListener("click", closeCart);
         byId("cart-overlay").addEventListener("click", closeCart);
+        byId("buyer-chat-btn").addEventListener("click", function () { openBuyerChat(); });
+        byId("chat-close-btn").addEventListener("click", closeChatDrawer);
+        byId("chat-overlay").addEventListener("click", closeChatDrawer);
+        byId("buyer-chat-form").addEventListener("submit", submitBuyerChat);
+        byId("merchant-chat-form").addEventListener("submit", submitMerchantChat);
+        byId("buyer-chat-order-btn").addEventListener("click", function () {
+          if (!state.chatOrderShortcut) {
+            return;
+          }
+          sendChatMessage({
+            msg_type: "ORDER_CARD",
+            content: "",
+            order_id: String(state.chatOrderShortcut.order_id),
+          });
+        });
+        byId("buyer-chat-input").addEventListener("keydown", function (event) {
+          if (event.key === "Enter" && !event.isComposing) {
+            event.preventDefault();
+            byId("buyer-chat-form").requestSubmit();
+          }
+        });
+        byId("merchant-chat-input").addEventListener("keydown", function (event) {
+          if (event.key === "Enter" && !event.isComposing) {
+            event.preventDefault();
+            byId("merchant-chat-form").requestSubmit();
+          }
+        });
+        byId("merchant-chat-refresh-btn").addEventListener("click", function () {
+          loadChatConversations();
+        });
         byId("address-add-toggle").addEventListener("click", function () {
           const form = byId("address-form");
           toggleAddressForm(form.classList.contains("hidden"));
@@ -1972,6 +2670,7 @@
           if (event.key === "Escape") {
             closeAuthModal();
             closeCart();
+            closeChatDrawer();
           }
         });
         byId("auth-modal").addEventListener("click", function (event) {
@@ -1986,6 +2685,7 @@
         renderProductImagePreview();
         renderAuthState();
         renderCouponCenterLink();
+        startChatSocket();
         switchView(defaultView());
         refreshAll();
         if (!state.token && !state.guest) {
