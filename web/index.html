@@ -3,73 +3,1636 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Shop Hub · FastAPI 电商交易系统与 TCC 优惠券演示台</title>
+  <title>Shop Hub · 电商交易演示台</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            canvas: "#FFFFFF",
+            surface: "#F7F7F7",
+            ink: "#191919",
+            muted: "#707070",
+            line: "#E5E5E5",
+            brand: "#3665F3",
+            brandHover: "#2952CC",
+            deal: "#E53238",
+            dealSoft: "#FFF1F2",
+            success: "#16A34A",
+            warning: "#D97706",
+          },
+          fontFamily: {
+            sans: ["Inter", '"PingFang SC"', '"Microsoft YaHei"', "sans-serif"],
+          },
+          boxShadow: {
+            soft: "0 4px 12px rgba(0, 0, 0, 0.07)",
+          },
+          transitionTimingFunction: {
+            token: "cubic-bezier(0.3, 0, 0, 1)",
+          },
+          transitionDuration: {
+            token: "250ms",
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    :root {
+      --canvas: #FFFFFF;
+      --surface: #F7F7F7;
+      --ink: #191919;
+      --muted: #707070;
+      --line: #E5E5E5;
+      --brand: #3665F3;
+      --brand-hover: #2952CC;
+      --deal: #E53238;
+      --deal-soft: #FFF1F2;
+      --success: #16A34A;
+      --warning: #D97706;
+      --shadow-soft: 0 4px 12px rgba(0, 0, 0, 0.07);
+      --ease-token: cubic-bezier(0.3, 0, 0, 1);
+    }
+    html { scroll-behavior: smooth; }
+    body { background: var(--canvas); color: var(--ink); font-family: Inter, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    .token-transition { transition-property: color, background-color, border-color, box-shadow, transform, opacity; transition-duration: 250ms; transition-timing-function: cubic-bezier(0.3, 0, 0, 1); }
+    .soft-shadow { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.07); }
+    .line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.43; }
+    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: #DDDDDD; border-radius: 9999px; }
+    [hidden] { display: none !important; }
+  </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen">
-  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-10">
-    <div class="max-w-7xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-      <div>
-        <h1 class="text-xl font-bold tracking-tight text-indigo-400">Shop Hub · 微服务电商演示台</h1>
-        <p class="text-xs text-slate-400 mt-0.5">FastAPI · shop_db (Alembic) · coupon-sdk TCC 锁券/核销/退券 · Transactional Outbox</p>
+<body class="min-h-screen bg-canvas font-sans text-ink antialiased">
+  <div class="border-b border-line bg-white">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-2 text-xs sm:px-6">
+      <div class="flex items-center gap-2">
+        <span class="text-muted">当前状态</span>
+        <span id="auth-status" class="rounded-full bg-surface px-3 py-1 font-medium text-ink">未登录</span>
       </div>
-      <div class="flex items-center gap-2 text-xs">
-        <a href="/docs" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">Swagger API</a>
-        <span id="health-badge" class="px-3 py-1.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">检测中...</span>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="demo-buyer-btn" type="button" class="token-transition rounded-full border border-line px-3 py-1 font-medium text-ink hover:border-brand hover:text-brand">一键登录测试买家 buyer_demo</button>
+        <button id="demo-merchant-btn" type="button" class="token-transition rounded-full border border-line px-3 py-1 font-medium text-ink hover:border-brand hover:text-brand">一键登录测试商家 merchant_demo</button>
+        <button id="auth-open-btn" type="button" class="token-transition rounded-full border border-line px-3 py-1 font-medium text-ink hover:border-brand hover:text-brand">注册 / 登录</button>
+        <button id="logout-btn" type="button" class="hidden token-transition rounded-full border border-line px-3 py-1 font-medium text-muted hover:border-deal hover:text-deal">退出登录</button>
       </div>
+      <div class="ml-auto flex flex-wrap items-center gap-3">
+        <div class="flex items-center gap-2" title="coupon-hub 健康状态">
+          <span id="health-dot" class="h-2.5 w-2.5 rounded-full bg-warning"></span>
+          <span id="health-text" class="text-muted">coupon-hub 检测中…</span>
+        </div>
+        <nav class="flex items-center gap-1 rounded-full bg-surface p-1" aria-label="视图切换">
+          <button type="button" data-view="buyer" class="view-tab token-transition rounded-full px-3 py-1.5 font-medium">🛍️ 商城</button>
+          <button type="button" data-view="merchant" class="view-tab token-transition rounded-full px-3 py-1.5 font-medium">🏪 商家</button>
+          <button type="button" data-view="ops" class="view-tab token-transition rounded-full px-3 py-1.5 font-medium">🔍 Outbox 观测台</button>
+        </nav>
+      </div>
+    </div>
+  </div>
+
+  <header class="sticky top-0 z-30 border-b border-line bg-white">
+    <div class="mx-auto flex max-w-7xl items-center gap-4 px-4 py-3 sm:px-6">
+      <div class="flex shrink-0 items-center gap-2">
+        <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-brand text-white" aria-hidden="true">
+          <svg viewBox="0 0 24 24" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 8h14l-1.2 11.2a1.5 1.5 0 0 1-1.5 1.3H7.7a1.5 1.5 0 0 1-1.5-1.3L5 8Z"></path>
+            <path d="M9 8V6a3 3 0 0 1 6 0v2"></path>
+          </svg>
+        </span>
+        <div>
+          <div class="text-lg font-bold tracking-tight text-ink">Shop Hub</div>
+          <div class="text-[10px] text-muted">零构建交易演示台</div>
+        </div>
+      </div>
+      <form id="search-form" class="mx-auto flex w-full max-w-2xl items-center rounded-full border border-line bg-surface p-1 pl-4 focus-within:border-brand focus-within:bg-white">
+        <input id="search-input" type="search" placeholder="搜索商品关键词…" class="w-full bg-transparent text-sm text-ink outline-none placeholder:text-muted" autocomplete="off" />
+        <button type="submit" class="ml-2 shrink-0 rounded-full bg-brand px-5 py-2 text-sm font-semibold text-white token-transition hover:bg-brandHover">搜索</button>
+      </form>
+      <button id="cart-toggle-btn" type="button" class="relative flex shrink-0 items-center gap-2 rounded-full border border-line px-4 py-2 text-sm font-medium text-ink token-transition hover:border-brand hover:text-brand">
+        🛒 购物车
+        <span id="cart-count" class="flex h-5 min-w-5 items-center justify-center rounded-full bg-deal px-1.5 text-[11px] font-bold text-white">0</span>
+      </button>
     </div>
   </header>
 
-  <main class="max-w-7xl mx-auto px-6 py-6 space-y-6">
-    <nav class="flex gap-2 border-b border-slate-800 pb-3 text-xs font-medium">
-      <button data-tab="buyer" class="tab-btn px-4 py-2 rounded bg-indigo-500 text-slate-950">1. 买家商城与交易</button>
-      <button data-tab="merchant" class="tab-btn px-4 py-2 rounded bg-slate-800 text-slate-300 hover:bg-slate-700">2. 商家工作台</button>
-      <button data-tab="ops" class="tab-btn px-4 py-2 rounded bg-slate-800 text-slate-300 hover:bg-slate-700">3. Outbox 与降级观测台</button>
-    </nav>
+  <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+    <section id="view-buyer" data-view-panel="buyer" class="space-y-8">
+      <div class="relative overflow-hidden rounded-3xl bg-[#F1F5FF] px-6 py-8 sm:px-10 sm:py-10">
+        <div class="relative z-10 max-w-2xl">
+          <span class="inline-flex items-center gap-1 rounded-full bg-dealSoft px-3 py-1 text-xs font-semibold text-deal">满减券联动活动 · 去优惠券中心领券</span>
+          <h1 class="mt-3 text-2xl font-bold text-ink sm:text-3xl">好物满减，优惠券一键联动</h1>
+          <p class="mt-2 text-sm text-muted">从 coupon-hub 领取优惠券，结算试算自动展示可用券与推荐最优券。</p>
+          <button id="coupon-center-btn" type="button" class="mt-4 rounded-full bg-deal px-5 py-2.5 text-sm font-semibold text-white token-transition hover:bg-[#CC2A30]">去优惠券中心领券</button>
+        </div>
+        <div class="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-[#DCE6FF]"></div>
+        <div class="pointer-events-none absolute -bottom-16 right-24 h-40 w-40 rounded-full bg-[#FFE4E6]"></div>
+      </div>
 
-    <section id="tab-buyer" class="tab-panel rounded-xl border border-slate-800 bg-slate-900/60 p-6">
-      <h2 class="text-base font-semibold text-white">买家商城 · 逛购 / 购物车 / 优惠券试算 / 下单支付 / 售后退款</h2>
-      <p class="text-xs text-slate-400 mt-1">TODO(Phase 4): 接入一键测试买家登录、商品列表、按店结算试算、TCC 下单与断网降级开关。</p>
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-bold text-ink">精选商品</h2>
+          <p id="product-count" class="mt-1 text-sm text-muted">正在加载商品…</p>
+        </div>
+        <div id="product-filter-hint" class="text-xs text-muted"></div>
+      </div>
+      <div id="product-grid" class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4"></div>
+      <div id="product-empty" class="hidden rounded-2xl border border-dashed border-line p-10 text-center text-sm text-muted">暂无商品，请确认已执行演示种子脚本。</div>
+
+      <section class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xl font-bold text-ink">我的订单</h2>
+          <button id="orders-refresh-btn" type="button" class="token-transition rounded-full border border-line px-4 py-1.5 text-xs font-medium text-ink hover:border-brand hover:text-brand">刷新订单</button>
+        </div>
+        <div id="order-list" class="space-y-4"></div>
+        <div id="order-empty" class="rounded-2xl border border-dashed border-line p-8 text-center text-sm text-muted">登录买家账号后查看订单。</div>
+      </section>
     </section>
 
-    <section id="tab-merchant" class="tab-panel hidden rounded-xl border border-slate-800 bg-slate-900/60 p-6">
-      <h2 class="text-base font-semibold text-white">商家工作台 · 商品上下架与退款审批</h2>
-      <p class="text-xs text-slate-400 mt-1">TODO(Phase 4): 接入商家账号登录（shop 10001）、发布/调价补库存与审批买家退款申请。</p>
+    <section id="view-merchant" data-view-panel="merchant" class="hidden space-y-6">
+      <div id="merchant-locked" class="rounded-2xl border border-line bg-surface p-8 text-center">
+        <h2 class="text-lg font-bold text-ink">商家工作台</h2>
+        <p class="mt-2 text-sm text-muted">请使用 MERCHANT 账号登录（例如一键登录 merchant_demo）。</p>
+      </div>
+      <div id="merchant-workspace" class="hidden space-y-6">
+        <div class="grid gap-6 lg:grid-cols-[minmax(0,420px)_1fr]">
+          <form id="product-form" class="space-y-4 rounded-2xl border border-line bg-white p-5 soft-shadow">
+            <div class="flex items-center justify-between">
+              <h2 id="product-form-title" class="text-lg font-bold text-ink">发布商品</h2>
+              <button id="product-cancel-edit" type="button" class="hidden text-xs text-muted underline">取消编辑</button>
+            </div>
+            <input id="product-id" type="hidden" />
+            <label class="block text-xs font-medium text-muted">商品标题
+              <input id="product-title" required minlength="1" maxlength="128" class="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm text-ink outline-none focus:border-brand" />
+            </label>
+            <label class="block text-xs font-medium text-muted">商品描述
+              <textarea id="product-description" rows="3" maxlength="2000" class="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm text-ink outline-none focus:border-brand"></textarea>
+            </label>
+            <div class="grid grid-cols-2 gap-3">
+              <label class="block text-xs font-medium text-muted">价格（元）
+                <input id="product-price" type="number" min="0.01" step="0.01" required class="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm text-ink outline-none focus:border-brand" />
+              </label>
+              <label class="block text-xs font-medium text-muted">库存
+                <input id="product-stock" type="number" min="0" step="1" required class="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm text-ink outline-none focus:border-brand" />
+              </label>
+            </div>
+            <label class="block text-xs font-medium text-muted">状态
+              <select id="product-status" class="mt-1 w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink outline-none focus:border-brand">
+                <option value="1">上架</option>
+                <option value="0">下架</option>
+              </select>
+            </label>
+            <button id="product-submit" type="submit" class="w-full rounded-full bg-brand px-4 py-2.5 text-sm font-semibold text-white token-transition hover:bg-brandHover">发布商品</button>
+          </form>
+          <div class="rounded-2xl border border-line bg-white p-5 soft-shadow">
+            <div class="flex items-center justify-between">
+              <h2 class="text-lg font-bold text-ink">我的商品与库存</h2>
+              <button id="merchant-products-refresh" type="button" class="rounded-full border border-line px-4 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand">刷新</button>
+            </div>
+            <div id="merchant-product-list" class="mt-4 space-y-3"></div>
+          </div>
+        </div>
+        <div class="rounded-2xl border border-line bg-white p-5 soft-shadow">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-lg font-bold text-ink">退款申请审批</h2>
+            <span id="refund-count" class="rounded-full bg-surface px-3 py-1 text-xs text-muted">0 条待审</span>
+          </div>
+          <div id="merchant-refund-list" class="mt-4 space-y-3"></div>
+          <div id="merchant-refund-empty" class="mt-4 rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">暂无待审退款申请。</div>
+        </div>
+      </div>
     </section>
 
-    <section id="tab-ops" class="tab-panel hidden rounded-xl border border-slate-800 bg-slate-900/60 p-6">
-      <h2 class="text-base font-semibold text-white">架构可观测台 · Transactional Outbox 与超时关单</h2>
-      <p class="text-xs text-slate-400 mt-1">TODO(Phase 4): 实时查看 t_coupon_outbox 状态（PENDING/DONE/DEAD），支持手动触发补偿扫描。</p>
+    <section id="view-ops" data-view-panel="ops" class="hidden space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-bold text-ink">架构可观测台</h2>
+          <p class="mt-1 text-sm text-muted">Transactional Outbox、降级订单与超时关单补偿。</p>
+        </div>
+        <button id="sweep-now-btn" type="button" class="rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white token-transition hover:bg-brandHover">立即触发超时关单 &amp; Outbox 补偿</button>
+      </div>
+      <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div class="rounded-2xl border border-line bg-white p-5 soft-shadow">
+          <div class="text-xs text-muted">coupon-hub</div>
+          <div id="ops-coupon-health" class="mt-2 text-lg font-bold text-muted">检测中…</div>
+        </div>
+        <div class="rounded-2xl border border-line bg-white p-5 soft-shadow">
+          <div class="text-xs text-muted">降级订单</div>
+          <div id="ops-degraded-orders" class="mt-2 text-2xl font-bold text-ink">0</div>
+        </div>
+        <div class="rounded-2xl border border-line bg-white p-5 soft-shadow">
+          <div class="text-xs text-muted">Outbox PENDING</div>
+          <div id="ops-pending-count" class="mt-2 text-2xl font-bold text-warning">0</div>
+        </div>
+        <div class="rounded-2xl border border-line bg-white p-5 soft-shadow">
+          <div class="text-xs text-muted">Outbox DONE / DEAD</div>
+          <div id="ops-done-dead-count" class="mt-2 text-2xl font-bold text-ink">0 / 0</div>
+        </div>
+      </div>
+      <div class="rounded-2xl border border-line bg-white p-5 soft-shadow">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-bold text-ink">t_coupon_outbox 补偿表</h3>
+          <button id="outbox-refresh-btn" type="button" class="rounded-full border border-line px-4 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand">刷新</button>
+        </div>
+        <div id="outbox-list" class="mt-4 space-y-3"></div>
+        <div id="outbox-empty" class="mt-4 rounded-xl border border-dashed border-line p-8 text-center text-sm text-muted">暂无 Outbox 事件。</div>
+      </div>
     </section>
   </main>
 
-  <script>
-    const buttons = document.querySelectorAll(".tab-btn");
-    const panels = document.querySelectorAll(".tab-panel");
-    buttons.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const target = btn.dataset.tab;
-        buttons.forEach((b) => {
-          const active = b.dataset.tab === target;
-          b.className = active
-            ? "tab-btn px-4 py-2 rounded bg-indigo-500 text-slate-950"
-            : "tab-btn px-4 py-2 rounded bg-slate-800 text-slate-300 hover:bg-slate-700";
-        });
-        panels.forEach((p) => p.classList.toggle("hidden", p.id !== `tab-${target}`));
-      });
-    });
+  <div id="cart-overlay" class="fixed inset-0 z-40 hidden bg-black/30"></div>
+  <aside id="cart-drawer" class="fixed right-0 top-0 z-50 flex h-full w-full max-w-xl translate-x-full flex-col border-l border-line bg-white shadow-2xl transition-transform duration-[250ms] ease-[cubic-bezier(0.3,0,0,1)]" aria-label="购物车与结算">
+    <div class="flex items-center justify-between border-b border-line px-5 py-4">
+      <div>
+        <h2 class="text-lg font-bold text-ink">购物车与结算</h2>
+        <p class="text-xs text-muted">按店铺分组 · 实时试算优惠券</p>
+      </div>
+      <button id="cart-close-btn" type="button" class="flex h-9 w-9 items-center justify-center rounded-full bg-surface text-lg text-ink token-transition hover:bg-line" aria-label="关闭购物车">✕</button>
+    </div>
+    <div class="scrollbar-thin flex-1 space-y-4 overflow-y-auto px-5 py-4">
+      <section class="rounded-2xl border border-line bg-surface p-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold text-ink">收货地址</h3>
+          <button id="address-add-toggle" type="button" class="text-xs font-medium text-brand">＋ 新增地址</button>
+        </div>
+        <select id="address-select" class="mt-2 w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink outline-none focus:border-brand"></select>
+        <form id="address-form" class="mt-3 hidden grid-cols-2 gap-2 text-xs">
+          <label class="block text-muted">收货人
+            <input id="address-receiver" required maxlength="64" class="mt-1 w-full rounded-lg border border-line px-2 py-1.5 text-sm text-ink outline-none focus:border-brand" />
+          </label>
+          <label class="block text-muted">手机号
+            <input id="address-phone" required minlength="5" maxlength="32" class="mt-1 w-full rounded-lg border border-line px-2 py-1.5 text-sm text-ink outline-none focus:border-brand" />
+          </label>
+          <label class="block text-muted">省份
+            <input id="address-province" required maxlength="64" class="mt-1 w-full rounded-lg border border-line px-2 py-1.5 text-sm text-ink outline-none focus:border-brand" />
+          </label>
+          <label class="block text-muted">城市
+            <input id="address-city" required maxlength="64" class="mt-1 w-full rounded-lg border border-line px-2 py-1.5 text-sm text-ink outline-none focus:border-brand" />
+          </label>
+          <label class="col-span-2 block text-muted">详细地址
+            <input id="address-detail" required maxlength="255" class="mt-1 w-full rounded-lg border border-line px-2 py-1.5 text-sm text-ink outline-none focus:border-brand" />
+          </label>
+          <label class="col-span-2 flex items-center gap-2 text-muted">
+            <input id="address-default" type="checkbox" class="h-4 w-4 rounded border-line" />
+            <span>设为默认地址</span>
+          </label>
+          <div class="col-span-2 flex gap-2">
+            <button type="submit" class="flex-1 rounded-full bg-brand px-3 py-2 text-xs font-semibold text-white token-transition hover:bg-brandHover">保存地址</button>
+            <button id="address-cancel" type="button" class="rounded-full border border-line px-3 py-2 text-xs font-medium text-ink">取消</button>
+          </div>
+        </form>
+      </section>
+      <div id="cart-content" class="space-y-4"></div>
+      <div id="cart-empty" class="rounded-2xl border border-dashed border-line p-8 text-center text-sm text-muted">购物车还是空的，去挑选商品吧。</div>
+    </div>
+  </aside>
 
-    async function checkHealth() {
-      const badge = document.getElementById("health-badge");
+  <div id="auth-modal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-black/30 p-4">
+    <div class="w-full max-w-md rounded-2xl bg-white p-6 soft-shadow">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-bold text-ink">注册 / 登录</h2>
+        <button id="auth-close-btn" type="button" class="flex h-9 w-9 items-center justify-center rounded-full bg-surface text-lg text-ink token-transition hover:bg-line" aria-label="关闭">✕</button>
+      </div>
+      <div class="mt-4 flex rounded-full bg-surface p-1 text-xs font-medium">
+        <button type="button" data-auth-tab="login" class="auth-tab flex-1 rounded-full px-3 py-1.5 token-transition">登录</button>
+        <button type="button" data-auth-tab="register" class="auth-tab flex-1 rounded-full px-3 py-1.5 token-transition">注册</button>
+      </div>
+      <form id="login-form" class="mt-4 space-y-3">
+        <label class="block text-xs font-medium text-muted">用户名
+          <input id="login-username" required maxlength="64" autocomplete="username" class="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm text-ink outline-none focus:border-brand" />
+        </label>
+        <label class="block text-xs font-medium text-muted">密码
+          <input id="login-password" type="password" required maxlength="128" autocomplete="current-password" class="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm text-ink outline-none focus:border-brand" />
+        </label>
+        <button type="submit" class="w-full rounded-full bg-brand px-4 py-2.5 text-sm font-semibold text-white token-transition hover:bg-brandHover">登录</button>
+      </form>
+      <form id="register-form" class="mt-4 hidden space-y-3">
+        <label class="block text-xs font-medium text-muted">用户名
+          <input id="register-username" required minlength="3" maxlength="64" autocomplete="username" class="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm text-ink outline-none focus:border-brand" />
+        </label>
+        <label class="block text-xs font-medium text-muted">密码
+          <input id="register-password" type="password" required minlength="6" maxlength="128" autocomplete="new-password" class="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm text-ink outline-none focus:border-brand" />
+        </label>
+        <label class="block text-xs font-medium text-muted">角色
+          <select id="register-role" class="mt-1 w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink outline-none focus:border-brand">
+            <option value="BUYER">买家 BUYER</option>
+            <option value="MERCHANT">商家 MERCHANT</option>
+          </select>
+        </label>
+        <label id="register-shop-field" class="hidden block text-xs font-medium text-muted">店铺编号 shop_number（正整数）
+          <input id="register-shop" type="text" pattern="[1-9][0-9]*" class="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm text-ink outline-none focus:border-brand" />
+        </label>
+        <button type="submit" class="w-full rounded-full bg-brand px-4 py-2.5 text-sm font-semibold text-white token-transition hover:bg-brandHover">注册并登录</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast-container" class="pointer-events-none fixed bottom-5 right-5 z-[70] flex w-[min(22rem,calc(100vw-2.5rem))] flex-col gap-2"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const TOKEN_KEY = "shophub.token";
+      const USER_KEY = "shophub.user";
+      const DEMO_PASSWORD = "demo123456";
+
+      const state = {
+        token: localStorage.getItem(TOKEN_KEY) || "",
+        user: null,
+        view: "buyer",
+        products: [],
+        merchantProducts: [],
+        cart: [],
+        addresses: [],
+        orders: [],
+        refunds: [],
+        outbox: [],
+        ops: null,
+        searchKeyword: "",
+        previews: {},
+        selectedCoupons: {},
+        allowDegrade: {},
+        selectedAddressId: null,
+        editingProductId: null,
+      };
+
       try {
-        const res = await fetch("/api/v1/health");
-        const data = await res.json();
-        badge.textContent = data.status === "ok" ? "服务正常" : "异常";
-      } catch {
-        badge.textContent = "连接失败";
+        state.user = JSON.parse(localStorage.getItem(USER_KEY) || "null");
+      } catch (error) {
+        state.user = null;
       }
-    }
-    checkHealth();
+
+      function byId(id) {
+        return document.getElementById(id);
+      }
+
+      function createEl(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) {
+          node.className = className;
+        }
+        if (text !== undefined && text !== null) {
+          node.textContent = String(text);
+        }
+        return node;
+      }
+
+      function clearNode(node) {
+        node.replaceChildren();
+      }
+
+      function money(value) {
+        return "¥" + Number(value || 0).toFixed(2);
+      }
+
+      function statusBadge(status) {
+        const styles = {
+          CREATED: "bg-[#FFF7ED] text-warning border-[#FED7AA]",
+          PAID: "bg-[#F0FDF4] text-success border-[#BBF7D0]",
+          REFUND_REQUESTED: "bg-[#FFF7ED] text-warning border-[#FED7AA]",
+          REFUNDED: "bg-[#F0FDF4] text-success border-[#BBF7D0]",
+          CANCELLED: "bg-surface text-muted border-line",
+          TIMEOUT_CLOSED: "bg-surface text-muted border-line",
+          PENDING: "bg-[#FFF7ED] text-warning border-[#FED7AA]",
+          DONE: "bg-[#F0FDF4] text-success border-[#BBF7D0]",
+          DEAD: "bg-dealSoft text-deal border-[#FECACA]",
+          REJECTED: "bg-surface text-muted border-line",
+        };
+        return createEl("span", "inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold " + (styles[status] || "bg-surface text-muted border-line"), status);
+      }
+
+      function showToast(message, type) {
+        const kind = type || "info";
+        const styles = {
+          info: "border-line bg-white text-ink",
+          success: "border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]",
+          error: "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]",
+          warning: "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]",
+        };
+        const node = createEl("div", "pointer-events-auto rounded-xl border px-4 py-3 text-sm soft-shadow token-transition " + (styles[kind] || styles.info), message);
+        byId("toast-container").appendChild(node);
+        window.setTimeout(function () {
+          node.remove();
+        }, 4200);
+      }
+
+      const SVG_NS = "http://www.w3.org/2000/svg";
+
+      function svgEl(tag, attrs) {
+        const node = document.createElementNS(SVG_NS, tag);
+        Object.keys(attrs || {}).forEach(function (key) {
+          node.setAttribute(key, String(attrs[key]));
+        });
+        return node;
+      }
+
+      function productIcon(title) {
+        const svg = svgEl("svg", {
+          viewBox: "0 0 64 64",
+          fill: "none",
+          stroke: "#707070",
+          "stroke-width": "2.2",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+          class: "h-20 w-20",
+        });
+        const name = title || "";
+        function add(tag, attrs) {
+          svg.appendChild(svgEl(tag, attrs));
+        }
+        if (/键盘/.test(name)) {
+          add("rect", { x: "7", y: "18", width: "50", height: "28", rx: "5" });
+          add("path", { d: "M 14 25 H 50" });
+          add("path", { d: "M 14 31 H 50" });
+          add("path", { d: "M 14 37 H 38" });
+        } else if (/鼠标/.test(name)) {
+          add("rect", { x: "22", y: "10", width: "20", height: "44", rx: "10" });
+          add("path", { d: "M 32 10 V 24" });
+          add("path", { d: "M 22 24 H 42" });
+        } else if (/显示器|屏幕/.test(name)) {
+          add("rect", { x: "8", y: "12", width: "48", height: "30", rx: "4" });
+          add("path", { d: "M 32 42 V 52" });
+          add("path", { d: "M 20 52 H 44" });
+        } else if (/充电/.test(name)) {
+          add("rect", { x: "18", y: "12", width: "28", height: "40", rx: "6" });
+          add("path", { d: "M 28 22 L 37 22 L 32 32 L 37 32" });
+          add("path", { d: "M 26 12 V 7" });
+          add("path", { d: "M 38 12 V 7" });
+        } else if (/音箱|音响/.test(name)) {
+          add("rect", { x: "16", y: "10", width: "32", height: "44", rx: "6" });
+          add("circle", { cx: "32", cy: "24", r: "7" });
+          add("circle", { cx: "32", cy: "42", r: "5" });
+        } else if (/耳机/.test(name)) {
+          add("path", { d: "M 16 34 V 30 A 16 16 0 0 1 48 30 V 34" });
+          add("rect", { x: "11", y: "32", width: "9", height: "18", rx: "4" });
+          add("rect", { x: "44", y: "32", width: "9", height: "18", rx: "4" });
+        } else if (/支架/.test(name)) {
+          add("path", { d: "M 12 20 H 52" });
+          add("path", { d: "M 20 20 L 32 44 L 44 20" });
+          add("path", { d: "M 14 52 H 50" });
+        } else if (/扩展坞|转接/.test(name)) {
+          add("rect", { x: "10", y: "22", width: "44", height: "20", rx: "5" });
+          add("circle", { cx: "20", cy: "32", r: "2" });
+          add("circle", { cx: "30", cy: "32", r: "2" });
+          add("path", { d: "M 40 28 H 46 V 36 H 40 Z" });
+        } else {
+          add("path", { d: "M 32 8 L 54 22 V 46 L 32 56 L 10 46 V 22 Z" });
+          add("path", { d: "M 10 22 L 32 34 L 54 22" });
+          add("path", { d: "M 32 34 V 56" });
+        }
+        return svg;
+      }
+
+      async function api(path, options) {
+        const opts = options || {};
+        const method = opts.method || "GET";
+        const auth = opts.auth !== false;
+        const headers = Object.assign({ Accept: "application/json" }, opts.headers || {});
+        if (opts.body !== undefined) {
+          headers["Content-Type"] = "application/json";
+        }
+        if (auth && state.token) {
+          headers.Authorization = "Bearer " + state.token;
+        }
+        let response;
+        try {
+          response = await fetch(path, {
+            method: method,
+            headers: headers,
+            body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+          });
+        } catch (error) {
+          throw new Error("网络请求失败，请确认后端已启动");
+        }
+        let payload = null;
+        try {
+          payload = await response.json();
+        } catch (error) {
+          payload = null;
+        }
+        if (!response.ok) {
+          let detail = "请求失败 (" + response.status + ")";
+          if (payload && payload.detail !== undefined) {
+            detail = typeof payload.detail === "string" ? payload.detail : JSON.stringify(payload.detail);
+          }
+          const apiError = new Error(detail);
+          apiError.status = response.status;
+          if (response.status === 401 && auth) {
+            clearAuth();
+          }
+          throw apiError;
+        }
+        return payload;
+      }
+
+      function isMerchant() {
+        return Boolean(state.user && state.user.role === "MERCHANT" && state.user.shop_number);
+      }
+
+      function renderAuthState() {
+        const status = byId("auth-status");
+        if (state.user) {
+          const roleText = state.user.role === "MERCHANT" ? "商家 · shop " + state.user.shop_number : "买家";
+          status.textContent = state.user.username + " · " + roleText;
+          status.className = "rounded-full bg-[#EEF2FF] px-3 py-1 font-medium text-brand";
+          byId("logout-btn").classList.remove("hidden");
+        } else {
+          status.textContent = "未登录";
+          status.className = "rounded-full bg-surface px-3 py-1 font-medium text-ink";
+          byId("logout-btn").classList.add("hidden");
+        }
+        const merchant = isMerchant();
+        byId("merchant-locked").classList.toggle("hidden", merchant);
+        byId("merchant-workspace").classList.toggle("hidden", !merchant);
+      }
+
+      function setAuth(token, user) {
+        state.token = token;
+        state.user = user;
+        localStorage.setItem(TOKEN_KEY, token);
+        localStorage.setItem(USER_KEY, JSON.stringify(user));
+        renderAuthState();
+      }
+
+      function clearAuth() {
+        state.token = "";
+        state.user = null;
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(USER_KEY);
+        renderAuthState();
+      }
+
+      function openAuthModal(tab) {
+        const modal = byId("auth-modal");
+        modal.classList.remove("hidden");
+        modal.style.display = "flex";
+        switchAuthTab(tab || "login");
+      }
+
+      function closeAuthModal() {
+        const modal = byId("auth-modal");
+        modal.classList.add("hidden");
+        modal.style.display = "";
+      }
+
+      function switchAuthTab(tab) {
+        const isLogin = tab === "login";
+        byId("login-form").classList.toggle("hidden", !isLogin);
+        byId("register-form").classList.toggle("hidden", isLogin);
+        document.querySelectorAll(".auth-tab").forEach(function (button) {
+          const active = button.dataset.authTab === tab;
+          button.className = "auth-tab flex-1 rounded-full px-3 py-1.5 token-transition " + (active ? "bg-white font-semibold text-brand soft-shadow" : "text-muted hover:text-ink");
+        });
+      }
+
+      async function login(username, password) {
+        const data = await api("/api/v1/auth/login", {
+          method: "POST",
+          auth: false,
+          body: { username: username, password: password },
+        });
+        setAuth(data.access_token, data.user);
+        showToast("已登录：" + data.user.username, "success");
+        closeAuthModal();
+        await refreshAll();
+      }
+
+      async function demoLogin(username, view) {
+        try {
+          await login(username, DEMO_PASSWORD);
+          switchView(view);
+        } catch (error) {
+          showToast("演示账号登录失败：" + error.message + "（请先运行演示种子脚本）", "error");
+        }
+      }
+
+      function logout() {
+        clearAuth();
+        state.cart = [];
+        state.addresses = [];
+        state.orders = [];
+        state.refunds = [];
+        state.merchantProducts = [];
+        state.previews = {};
+        state.selectedCoupons = {};
+        state.allowDegrade = {};
+        state.selectedAddressId = null;
+        renderCart();
+        renderAddressOptions();
+        renderOrders();
+        renderMerchantProducts();
+        renderMerchantRefunds();
+        showToast("已退出登录", "info");
+      }
+
+      function loadMerchantProducts() {
+        if (!isMerchant()) {
+          state.merchantProducts = [];
+          renderMerchantProducts();
+          return Promise.resolve();
+        }
+        return api("/api/v1/merchant/products")
+          .then(function (products) {
+            state.merchantProducts = products || [];
+          })
+          .catch(function () {
+            state.merchantProducts = [];
+          })
+          .then(renderMerchantProducts);
+      }
+
+      function loadMerchantRefunds() {
+        if (!isMerchant()) {
+          state.refunds = [];
+          renderMerchantRefunds();
+          return Promise.resolve();
+        }
+        return api("/api/v1/merchant/refunds")
+          .then(function (refunds) {
+            state.refunds = refunds || [];
+          })
+          .catch(function () {
+            state.refunds = [];
+          })
+          .then(renderMerchantRefunds);
+      }
+
+      function loadProducts() {
+        const query = state.searchKeyword ? "?keyword=" + encodeURIComponent(state.searchKeyword) : "";
+        return api("/api/v1/products" + query, { auth: false })
+          .then(function (products) {
+            state.products = products || [];
+          })
+          .catch(function (error) {
+            state.products = [];
+            showToast("商品加载失败：" + error.message, "error");
+          })
+          .then(renderProducts);
+      }
+
+      function loadCart() {
+        if (!state.token) {
+          state.cart = [];
+          renderCart();
+          return Promise.resolve();
+        }
+        return api("/api/v1/cart")
+          .then(function (items) {
+            state.cart = items || [];
+          })
+          .catch(function () {
+            state.cart = [];
+          })
+          .then(renderCart);
+      }
+
+      function loadAddresses() {
+        if (!state.token) {
+          state.addresses = [];
+          state.selectedAddressId = null;
+          renderAddressOptions();
+          return Promise.resolve();
+        }
+        return api("/api/v1/addresses")
+          .then(function (addresses) {
+            state.addresses = addresses || [];
+            const exists = state.addresses.some(function (address) {
+              return String(address.id) === String(state.selectedAddressId);
+            });
+            if (!exists) {
+              const preferred = state.addresses.find(function (address) {
+                return address.is_default;
+              }) || state.addresses[0];
+              state.selectedAddressId = preferred ? String(preferred.id) : null;
+            }
+          })
+          .catch(function () {
+            state.addresses = [];
+            state.selectedAddressId = null;
+          })
+          .then(renderAddressOptions);
+      }
+
+      function loadOrders() {
+        if (!state.token) {
+          state.orders = [];
+          renderOrders();
+          return Promise.resolve();
+        }
+        return api("/api/v1/orders")
+          .then(function (orders) {
+            state.orders = orders || [];
+          })
+          .catch(function () {
+            state.orders = [];
+          })
+          .then(renderOrders);
+      }
+
+      function loadOps() {
+        return Promise.all([
+          api("/api/v1/ops/status", { auth: false }),
+          api("/api/v1/ops/outbox", { auth: false }),
+        ])
+          .then(function (results) {
+            state.ops = results[0];
+            state.outbox = results[1] || [];
+            renderHealth(state.ops);
+            renderOps();
+          })
+          .catch(function () {
+            renderHealth(null);
+          });
+      }
+
+      function renderHealth(status) {
+        const dot = byId("health-dot");
+        const text = byId("health-text");
+        if (!status) {
+          dot.className = "h-2.5 w-2.5 rounded-full bg-muted";
+          text.textContent = "coupon-hub 检测失败";
+          return;
+        }
+        const available = Boolean(status.coupon_hub_available || status.coupon_service_available);
+        dot.className = "h-2.5 w-2.5 rounded-full " + (available ? "bg-success" : "bg-warning");
+        text.textContent = available ? "coupon-hub 正常" : "coupon-hub 离线（降级可用）";
+      }
+
+      function refreshAll() {
+        renderAuthState();
+        const tasks = [loadProducts(), loadOps()];
+        if (state.token) {
+          tasks.push(loadCart());
+          tasks.push(loadAddresses());
+          tasks.push(loadOrders());
+          if (isMerchant()) {
+            tasks.push(loadMerchantProducts());
+            tasks.push(loadMerchantRefunds());
+          } else {
+            state.merchantProducts = [];
+            state.refunds = [];
+            renderMerchantProducts();
+            renderMerchantRefunds();
+          }
+        } else {
+          state.cart = [];
+          state.addresses = [];
+          state.orders = [];
+          state.merchantProducts = [];
+          state.refunds = [];
+          state.selectedAddressId = null;
+          renderCart();
+          renderAddressOptions();
+          renderOrders();
+          renderMerchantProducts();
+          renderMerchantRefunds();
+        }
+        return Promise.allSettled(tasks);
+      }
+
+      function renderProducts() {
+        const grid = byId("product-grid");
+        clearNode(grid);
+        const products = state.products || [];
+        byId("product-count").textContent = products.length ? "共 " + products.length + " 件上架商品" : "暂无上架商品";
+        byId("product-empty").classList.toggle("hidden", products.length > 0);
+        byId("product-filter-hint").textContent = state.searchKeyword ? "关键词：" + state.searchKeyword : "";
+        products.forEach(function (product) {
+          const card = createEl("article", "group flex flex-col overflow-hidden rounded-2xl border border-line bg-white soft-shadow token-transition hover:-translate-y-0.5");
+          const cover = createEl("div", "relative flex h-44 items-center justify-center bg-surface");
+          cover.appendChild(productIcon(product.title));
+          cover.appendChild(createEl("span", "absolute left-3 top-3 rounded-full bg-deal px-2.5 py-1 text-[11px] font-bold text-white", "券后更省"));
+          card.appendChild(cover);
+          const body = createEl("div", "flex flex-1 flex-col p-4");
+          body.appendChild(createEl("h3", "line-clamp-2 min-h-[43px] text-[15px] font-medium leading-[1.43] text-ink", product.title));
+          const priceRow = createEl("div", "mt-2 flex items-baseline gap-2");
+          priceRow.appendChild(createEl("span", "text-xl font-bold text-ink", money(product.price)));
+          priceRow.appendChild(createEl("span", "text-xs text-muted", "券后试算更省"));
+          body.appendChild(priceRow);
+          body.appendChild(createEl("p", "mt-1 text-xs text-muted", "剩余库存 " + product.stock + " 件"));
+          const button = createEl("button", "mt-4 w-full rounded-full bg-brand px-4 py-2.5 text-sm font-semibold text-white token-transition hover:bg-brandHover disabled:cursor-not-allowed disabled:bg-line disabled:text-muted", product.stock > 0 ? "加入购物车" : "已售罄");
+          button.type = "button";
+          button.disabled = product.stock <= 0;
+          button.addEventListener("click", function () { addToCart(product); });
+          body.appendChild(button);
+          card.appendChild(body);
+          grid.appendChild(card);
+        });
+      }
+
+      function renderOrders() {
+        const list = byId("order-list");
+        clearNode(list);
+        const empty = byId("order-empty");
+        if (!state.token) {
+          empty.textContent = "登录买家账号后查看订单。";
+          empty.classList.remove("hidden");
+          return;
+        }
+        if (!state.orders.length) {
+          empty.textContent = "还没有订单，去挑选喜欢的商品吧。";
+          empty.classList.remove("hidden");
+          return;
+        }
+        empty.classList.add("hidden");
+        state.orders.forEach(function (order) {
+          list.appendChild(buildOrderCard(order));
+        });
+      }
+
+      function buildOrderCard(order) {
+        const card = createEl("article", "rounded-2xl border border-line bg-white p-4 soft-shadow");
+        const header = createEl("div", "flex flex-wrap items-center justify-between gap-2");
+        const left = createEl("div", "flex flex-wrap items-center gap-2");
+        left.appendChild(createEl("span", "text-sm font-bold text-ink", "订单 #" + order.order_id));
+        left.appendChild(statusBadge(order.status));
+        if (order.coupon_degraded) {
+          left.appendChild(createEl("span", "rounded-full bg-[#FFFBEB] px-2 py-0.5 text-[10px] font-semibold text-warning", "已降级原价"));
+        }
+        header.appendChild(left);
+        header.appendChild(createEl("div", "text-lg font-bold text-ink", "实付 " + money(order.payable_amount)));
+        card.appendChild(header);
+        const meta = createEl("div", "mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted");
+        meta.appendChild(createEl("span", "", "原价 " + money(order.original_amount)));
+        meta.appendChild(createEl("span", "", "优惠 -" + money(order.discount_amount)));
+        if (order.coupon_id) {
+          meta.appendChild(createEl("span", "", "优惠券 #" + order.coupon_id));
+        }
+        meta.appendChild(createEl("span", "", "店铺 #" + order.shop_number));
+        card.appendChild(meta);
+        const itemList = createEl("div", "mt-3 space-y-1 border-t border-line pt-3");
+        (order.items || []).forEach(function (item) {
+          const row = createEl("div", "flex items-center justify-between gap-3 text-xs");
+          row.appendChild(createEl("span", "text-ink", item.title_snapshot + " × " + item.quantity));
+          row.appendChild(createEl("span", "font-medium text-ink", money(item.subtotal)));
+          itemList.appendChild(row);
+        });
+        card.appendChild(itemList);
+        const actions = createEl("div", "mt-3 flex flex-wrap gap-2");
+        if (order.status === "CREATED") {
+          const pay = createEl("button", "rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white token-transition hover:bg-brandHover", "模拟支付");
+          pay.type = "button";
+          pay.addEventListener("click", function () { orderAction(order.order_id, "pay"); });
+          const cancel = createEl("button", "rounded-full border border-line px-4 py-2 text-xs font-semibold text-ink token-transition hover:border-brand hover:text-brand", "取消订单");
+          cancel.type = "button";
+          cancel.addEventListener("click", function () { orderAction(order.order_id, "cancel"); });
+          actions.appendChild(pay);
+          actions.appendChild(cancel);
+        }
+        if (order.status === "PAID") {
+          const refund = createEl("button", "rounded-full border border-[#FECACA] px-4 py-2 text-xs font-semibold text-deal token-transition hover:bg-dealSoft", "申请退款");
+          refund.type = "button";
+          refund.addEventListener("click", function () { orderAction(order.order_id, "refund"); });
+          actions.appendChild(refund);
+        }
+        if (actions.children.length) {
+          card.appendChild(actions);
+        }
+        return card;
+      }
+
+      function renderMerchantProducts() {
+        const list = byId("merchant-product-list");
+        clearNode(list);
+        if (!state.merchantProducts.length) {
+          list.appendChild(createEl("div", "rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted", "还没有商品，使用左侧表单发布第一个商品。"));
+          return;
+        }
+        state.merchantProducts.forEach(function (product) {
+          const row = createEl("div", "rounded-xl border border-line p-3");
+          const top = createEl("div", "flex items-start justify-between gap-3");
+          const info = createEl("div", "min-w-0");
+          info.appendChild(createEl("div", "truncate text-sm font-semibold text-ink", product.title));
+          info.appendChild(createEl("div", "mt-1 text-xs text-muted", "价格 " + money(product.price) + " · 库存 " + product.stock));
+          top.appendChild(info);
+          const online = Number(product.status) === 1;
+          top.appendChild(createEl("span", "inline-flex shrink-0 items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold " + (online ? "border-[#BBF7D0] bg-[#F0FDF4] text-success" : "border-line bg-surface text-muted"), online ? "上架" : "下架"));
+          row.appendChild(top);
+          const actions = createEl("div", "mt-3 flex gap-2");
+          const edit = createEl("button", "rounded-full border border-line px-3 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand", "编辑商品");
+          edit.type = "button";
+          edit.addEventListener("click", function () { editProduct(product); });
+          const toggle = createEl("button", "rounded-full border border-line px-3 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand", online ? "设为下架" : "重新上架");
+          toggle.type = "button";
+          toggle.addEventListener("click", function () { toggleProductStatus(product); });
+          actions.appendChild(edit);
+          actions.appendChild(toggle);
+          row.appendChild(actions);
+          list.appendChild(row);
+        });
+      }
+
+      function editProduct(product) {
+        state.editingProductId = String(product.id);
+        byId("product-id").value = String(product.id);
+        byId("product-title").value = product.title;
+        byId("product-description").value = product.description || "";
+        byId("product-price").value = product.price;
+        byId("product-stock").value = product.stock;
+        byId("product-status").value = String(product.status);
+        byId("product-form-title").textContent = "编辑商品";
+        byId("product-submit").textContent = "保存修改";
+        byId("product-cancel-edit").classList.remove("hidden");
+        byId("product-form").scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+
+      function resetProductForm() {
+        state.editingProductId = null;
+        byId("product-id").value = "";
+        byId("product-form").reset();
+        byId("product-status").value = "1";
+        byId("product-form-title").textContent = "发布商品";
+        byId("product-submit").textContent = "发布商品";
+        byId("product-cancel-edit").classList.add("hidden");
+      }
+
+      async function submitProductForm(event) {
+        event.preventDefault();
+        const payload = {
+          title: byId("product-title").value.trim(),
+          description: byId("product-description").value.trim(),
+          price: Number(byId("product-price").value),
+          stock: Number(byId("product-stock").value),
+          status: Number(byId("product-status").value),
+        };
+        try {
+          if (state.editingProductId) {
+            const updated = await api("/api/v1/merchant/products/" + state.editingProductId, {
+              method: "PATCH",
+              body: { title: payload.title, description: payload.description, price: payload.price, stock: payload.stock, status: payload.status },
+            });
+            showToast("商品已更新：" + updated.title, "success");
+          } else {
+            const created = await api("/api/v1/merchant/products", { method: "POST", body: payload });
+            showToast("商品已发布：" + created.title, "success");
+          }
+          resetProductForm();
+          await Promise.allSettled([loadMerchantProducts(), loadProducts()]);
+        } catch (error) {
+          showToast("保存商品失败：" + error.message, "error");
+        }
+      }
+
+      async function toggleProductStatus(product) {
+        try {
+          const nextStatus = Number(product.status) === 1 ? 0 : 1;
+          await api("/api/v1/merchant/products/" + product.id, { method: "PATCH", body: { status: nextStatus } });
+          showToast(nextStatus === 1 ? "商品已重新上架" : "商品已下架", "success");
+          await Promise.allSettled([loadMerchantProducts(), loadProducts()]);
+        } catch (error) {
+          showToast("操作失败：" + error.message, "error");
+        }
+      }
+
+      function renderMerchantRefunds() {
+        const list = byId("merchant-refund-list");
+        clearNode(list);
+        const refunds = state.refunds || [];
+        byId("refund-count").textContent = refunds.length + " 条待审";
+        byId("merchant-refund-empty").classList.toggle("hidden", refunds.length > 0);
+        refunds.forEach(function (refund) {
+          const row = createEl("div", "rounded-xl border border-line p-4");
+          const header = createEl("div", "flex flex-wrap items-center justify-between gap-2");
+          header.appendChild(createEl("div", "text-sm font-semibold text-ink", "退款 #" + refund.refund_id + " · 订单 #" + refund.order_id));
+          header.appendChild(createEl("div", "text-sm font-bold text-ink", "退款金额 " + money(refund.refund_amount)));
+          row.appendChild(header);
+          row.appendChild(createEl("div", "mt-1 text-xs text-muted", "买家 #" + refund.user_id + " · 理由：" + refund.reason));
+          const note = createEl("input", "mt-3 w-full rounded-lg border border-line px-3 py-2 text-xs text-ink outline-none focus:border-brand");
+          note.placeholder = "审批备注（可选）";
+          row.appendChild(note);
+          const actions = createEl("div", "mt-3 flex gap-2");
+          const approve = createEl("button", "rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white token-transition hover:bg-brandHover", "同意退款");
+          approve.type = "button";
+          approve.addEventListener("click", function () { decideRefund(refund.refund_id, true, note.value); });
+          const reject = createEl("button", "rounded-full border border-line px-4 py-2 text-xs font-semibold text-ink token-transition hover:border-brand hover:text-brand", "拒绝");
+          reject.type = "button";
+          reject.addEventListener("click", function () { decideRefund(refund.refund_id, false, note.value); });
+          actions.appendChild(approve);
+          actions.appendChild(reject);
+          row.appendChild(actions);
+          list.appendChild(row);
+        });
+      }
+
+      function renderOps() {
+        const ops = state.ops;
+        if (ops) {
+          const available = Boolean(ops.coupon_hub_available || ops.coupon_service_available);
+          const health = byId("ops-coupon-health");
+          health.textContent = available ? "在线" : "离线（降级）";
+          health.className = "mt-2 text-lg font-bold " + (available ? "text-success" : "text-warning");
+          byId("ops-degraded-orders").textContent = String(ops.degraded_orders || 0);
+          const counts = ops.outbox_counts || {};
+          byId("ops-pending-count").textContent = String(counts.PENDING || 0);
+          byId("ops-done-dead-count").textContent = String(counts.DONE || 0) + " / " + String(counts.DEAD || 0);
+        }
+        const list = byId("outbox-list");
+        clearNode(list);
+        const empty = byId("outbox-empty");
+        if (!state.outbox.length) {
+          empty.classList.remove("hidden");
+          return;
+        }
+        empty.classList.add("hidden");
+        state.outbox.forEach(function (event) {
+          const row = createEl("div", "rounded-xl border border-line p-3");
+          const top = createEl("div", "flex flex-wrap items-center justify-between gap-2");
+          const title = createEl("div", "flex flex-wrap items-center gap-2");
+          title.appendChild(createEl("span", "text-sm font-semibold text-ink", "Event #" + event.id));
+          title.appendChild(statusBadge(event.status));
+          title.appendChild(createEl("span", "rounded-full bg-surface px-2.5 py-1 text-[11px] font-medium text-ink", event.action));
+          top.appendChild(title);
+          top.appendChild(createEl("span", "text-xs text-muted", "重试 " + event.retry_count + " 次"));
+          row.appendChild(top);
+          const meta = createEl("div", "mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted");
+          meta.appendChild(createEl("span", "", "订单 #" + event.order_id));
+          meta.appendChild(createEl("span", "", "用户 #" + event.user_id));
+          meta.appendChild(createEl("span", "", "优惠券 #" + event.coupon_id));
+          meta.appendChild(createEl("span", "", "下次重试 " + String(event.next_retry_at || "").replace("T", " ")));
+          row.appendChild(meta);
+          row.appendChild(createEl("div", "mt-2 break-all rounded-lg bg-surface px-3 py-2 text-xs " + (event.last_error ? "text-deal" : "text-muted"), event.last_error || "无错误信息"));
+          list.appendChild(row);
+        });
+      }
+
+      function groupCart() {
+        const groups = new Map();
+        state.cart.forEach(function (item) {
+          const shop = String(item.shop_number);
+          if (!groups.has(shop)) {
+            groups.set(shop, []);
+          }
+          groups.get(shop).push(item);
+        });
+        return groups;
+      }
+
+      function computePayable(preview, shopNumber) {
+        if (!preview.coupon_service_available) {
+          return preview.original_amount;
+        }
+        const desired = state.selectedCoupons[shopNumber];
+        const selectedId = desired === undefined ? preview.best_coupon_id : desired;
+        if (!selectedId) {
+          return preview.original_amount;
+        }
+        const found = (preview.available_coupons || []).find(function (coupon) {
+          return String(coupon.coupon_id) === String(selectedId);
+        });
+        return found ? found.payable_amount : preview.original_amount;
+      }
+
+      function renderCart() {
+        const count = state.cart.reduce(function (sum, item) { return sum + Number(item.quantity || 0); }, 0);
+        byId("cart-count").textContent = String(count);
+        renderAddressOptions();
+        const content = byId("cart-content");
+        clearNode(content);
+        const empty = byId("cart-empty");
+        if (!state.token) {
+          empty.textContent = "请先登录买家账号后使用购物车。";
+          empty.classList.remove("hidden");
+          return;
+        }
+        const groups = groupCart();
+        if (groups.size === 0) {
+          empty.textContent = "购物车还是空的，去挑选商品吧。";
+          empty.classList.remove("hidden");
+          return;
+        }
+        empty.classList.add("hidden");
+        groups.forEach(function (items, shopNumber) {
+          content.appendChild(buildShopGroup(shopNumber, items));
+        });
+      }
+
+      function buildShopGroup(shopNumber, items) {
+        const card = createEl("section", "rounded-2xl border border-line bg-white p-4 soft-shadow");
+        const header = createEl("div", "flex items-center justify-between gap-2");
+        header.appendChild(createEl("div", "text-sm font-bold text-ink", "店铺 #" + shopNumber));
+        const subtotal = items.reduce(function (sum, item) { return sum + Number(item.subtotal || 0); }, 0);
+        header.appendChild(createEl("div", "text-sm font-semibold text-ink", "商品合计 " + money(subtotal)));
+        card.appendChild(header);
+        const itemList = createEl("div", "mt-3 space-y-3");
+        items.forEach(function (item) {
+          const row = createEl("div", "flex items-start gap-3 rounded-xl border border-line p-3");
+          const info = createEl("div", "flex-1");
+          info.appendChild(createEl("div", "text-sm font-medium text-ink", item.title));
+          info.appendChild(createEl("div", "mt-1 text-xs text-muted", money(item.unit_price) + " × " + item.quantity));
+          const controls = createEl("div", "mt-2 flex items-center gap-2");
+          const minus = createEl("button", "flex h-7 w-7 items-center justify-center rounded-full bg-surface text-base text-ink token-transition hover:bg-line", "−");
+          minus.type = "button";
+          minus.addEventListener("click", function () { setCartQuantity(item, Number(item.quantity) - 1); });
+          const qty = createEl("span", "min-w-6 text-center text-sm font-medium text-ink", item.quantity);
+          const plus = createEl("button", "flex h-7 w-7 items-center justify-center rounded-full bg-surface text-base text-ink token-transition hover:bg-line", "＋");
+          plus.type = "button";
+          plus.addEventListener("click", function () { setCartQuantity(item, Number(item.quantity) + 1); });
+          controls.appendChild(minus);
+          controls.appendChild(qty);
+          controls.appendChild(plus);
+          info.appendChild(controls);
+          row.appendChild(info);
+          const right = createEl("div", "flex flex-col items-end gap-2");
+          right.appendChild(createEl("div", "text-sm font-bold text-ink", money(item.subtotal)));
+          const remove = createEl("button", "text-xs text-muted underline token-transition hover:text-deal", "移除");
+          remove.type = "button";
+          remove.addEventListener("click", function () { setCartQuantity(item, 0); });
+          right.appendChild(remove);
+          row.appendChild(right);
+          itemList.appendChild(row);
+        });
+        card.appendChild(itemList);
+        const preview = state.previews[shopNumber];
+        const previewBox = createEl("div", "mt-4 rounded-xl bg-surface p-3");
+        if (!preview) {
+          previewBox.appendChild(createEl("div", "text-xs text-muted", "正在实时试算优惠券…"));
+        } else {
+          if (!preview.coupon_service_available) {
+            previewBox.appendChild(createEl("div", "rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-xs text-warning", "优惠券服务暂不可用，可按原价下单。"));
+            const label = createEl("label", "mt-2 flex items-center gap-2 text-xs text-ink");
+            const checkbox = createEl("input", "h-4 w-4 rounded border-line");
+            checkbox.type = "checkbox";
+            checkbox.checked = Boolean(state.allowDegrade[shopNumber]);
+            checkbox.addEventListener("change", function () { state.allowDegrade[shopNumber] = checkbox.checked; });
+            label.appendChild(checkbox);
+            label.appendChild(createEl("span", "", "允许按原价降级下单"));
+            previewBox.appendChild(label);
+          }
+          const coupons = preview.available_coupons || [];
+          if (preview.coupon_service_available) {
+            if (!coupons.length) {
+              previewBox.appendChild(createEl("div", "text-xs text-muted", "当前没有可用优惠券，按原价结算。"));
+            } else {
+              coupons.forEach(function (coupon) {
+                const optionLabel = createEl("label", "mt-2 flex cursor-pointer items-start gap-2 rounded-lg border border-line bg-white px-3 py-2 text-xs");
+                const radio = createEl("input", "mt-0.5");
+                radio.type = "radio";
+                radio.name = "coupon-" + shopNumber;
+                radio.value = coupon.coupon_id;
+                const current = state.selectedCoupons[shopNumber];
+                const selectedId = current === undefined ? preview.best_coupon_id : current;
+                radio.checked = String(selectedId || "") === String(coupon.coupon_id);
+                radio.addEventListener("change", function () {
+                  state.selectedCoupons[shopNumber] = coupon.coupon_id;
+                  renderCart();
+                });
+                optionLabel.appendChild(radio);
+                const textWrap = createEl("div", "flex-1");
+                textWrap.appendChild(createEl("div", "font-semibold text-ink", "券 #" + coupon.coupon_id + " 立减 " + money(coupon.discount_amount)));
+                textWrap.appendChild(createEl("div", "mt-1 text-muted", "券后实付 " + money(coupon.payable_amount)));
+                optionLabel.appendChild(textWrap);
+                if (String(coupon.coupon_id) === String(preview.best_coupon_id)) {
+                  optionLabel.appendChild(createEl("span", "rounded-full bg-dealSoft px-2 py-0.5 text-[10px] font-semibold text-deal", "推荐最优"));
+                }
+                previewBox.appendChild(optionLabel);
+              });
+              const noneLabel = createEl("label", "mt-2 flex cursor-pointer items-center gap-2 text-xs text-muted");
+              const noneRadio = createEl("input", "");
+              noneRadio.type = "radio";
+              noneRadio.name = "coupon-" + shopNumber;
+              noneRadio.value = "";
+              const desired = state.selectedCoupons[shopNumber];
+              const selectedValue = desired === undefined ? preview.best_coupon_id : desired;
+              noneRadio.checked = !selectedValue;
+              noneRadio.addEventListener("change", function () {
+                state.selectedCoupons[shopNumber] = "";
+                renderCart();
+              });
+              noneLabel.appendChild(noneRadio);
+              noneLabel.appendChild(createEl("span", "", "不使用优惠券（原价结算）"));
+              previewBox.appendChild(noneLabel);
+            }
+          }
+          const payable = computePayable(preview, shopNumber);
+          const summary = createEl("div", "mt-3 flex items-center justify-between border-t border-line pt-2 text-xs");
+          summary.appendChild(createEl("span", "text-muted", "原价 " + money(preview.original_amount)));
+          summary.appendChild(createEl("span", "font-bold text-ink", "实付 " + money(payable)));
+          previewBox.appendChild(summary);
+        }
+        card.appendChild(previewBox);
+        const actions = createEl("div", "mt-4 flex gap-2");
+        const retry = createEl("button", "rounded-full border border-line px-4 py-2 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand", "重新试算");
+        retry.type = "button";
+        retry.addEventListener("click", function () {
+          delete state.previews[shopNumber];
+          renderCart();
+          previewForShop(shopNumber, items);
+        });
+        const submit = createEl("button", "flex-1 rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white token-transition hover:bg-brandHover", "提交订单");
+        submit.type = "button";
+        submit.addEventListener("click", function () { checkoutShop(shopNumber, items); });
+        actions.appendChild(retry);
+        actions.appendChild(submit);
+        card.appendChild(actions);
+        return card;
+      }
+
+      async function previewForShop(shopNumber, items) {
+        if (!state.token) {
+          return;
+        }
+        const productIds = items.map(function (item) { return String(item.product_id); });
+        try {
+          const preview = await api("/api/v1/checkout/preview", {
+            method: "POST",
+            body: { shop_number: String(shopNumber), product_ids: productIds },
+          });
+          state.previews[shopNumber] = preview;
+          if (preview.coupon_service_available) {
+            const ids = (preview.available_coupons || []).map(function (coupon) { return String(coupon.coupon_id); });
+            const current = state.selectedCoupons[shopNumber];
+            if (current === undefined || (current !== "" && !ids.includes(String(current)))) {
+              state.selectedCoupons[shopNumber] = preview.best_coupon_id || "";
+            }
+          } else {
+            state.selectedCoupons[shopNumber] = "";
+          }
+        } catch (error) {
+          const total = items.reduce(function (sum, item) { return sum + Number(item.subtotal || 0); }, 0);
+          state.previews[shopNumber] = {
+            shop_number: String(shopNumber),
+            original_amount: total,
+            payable_amount: total,
+            coupon_service_available: false,
+            degraded_hint: error.message,
+            available_coupons: [],
+            best_coupon_id: null,
+          };
+        }
+        renderCart();
+      }
+
+      async function loadPreviews() {
+        if (!state.token) {
+          return;
+        }
+        const groups = groupCart();
+        const tasks = [];
+        groups.forEach(function (items, shopNumber) {
+          tasks.push(previewForShop(shopNumber, items));
+        });
+        await Promise.allSettled(tasks);
+      }
+
+      async function addToCart(product) {
+        if (!state.token) {
+          openAuthModal("login");
+          showToast("请先登录买家账号", "warning");
+          return;
+        }
+        const existing = state.cart.find(function (item) {
+          return String(item.product_id) === String(product.id);
+        });
+        const quantity = existing ? Number(existing.quantity) + 1 : 1;
+        try {
+          await api("/api/v1/cart/items", {
+            method: "PUT",
+            body: { product_id: String(product.id), quantity: quantity },
+          });
+          showToast("已加入购物车", "success");
+          delete state.previews[String(product.shop_number)];
+          await loadCart();
+          openCart();
+          await loadPreviews();
+        } catch (error) {
+          showToast("加入购物车失败：" + error.message, "error");
+        }
+      }
+
+      async function setCartQuantity(item, quantity) {
+        try {
+          if (quantity <= 0) {
+            await api("/api/v1/cart/items/" + item.product_id, { method: "DELETE" });
+          } else {
+            await api("/api/v1/cart/items", {
+              method: "PUT",
+              body: { product_id: String(item.product_id), quantity: quantity },
+            });
+          }
+          delete state.previews[String(item.shop_number)];
+          await loadCart();
+          await loadPreviews();
+        } catch (error) {
+          showToast("更新购物车失败：" + error.message, "error");
+        }
+      }
+
+      function makeIdempotencyKey() {
+        if (window.crypto && window.crypto.randomUUID) {
+          return window.crypto.randomUUID();
+        }
+        return "idem-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+      }
+
+      async function checkoutShop(shopNumber, items) {
+        if (!state.token) {
+          openAuthModal("login");
+          showToast("请先登录买家账号", "warning");
+          return;
+        }
+        const addressId = state.selectedAddressId;
+        if (!addressId) {
+          showToast("请先选择或新增收货地址", "warning");
+          return;
+        }
+        let preview = state.previews[shopNumber];
+        if (!preview) {
+          await previewForShop(shopNumber, items);
+          preview = state.previews[shopNumber];
+        }
+        let couponId = null;
+        if (preview && preview.coupon_service_available) {
+          const selected = state.selectedCoupons[shopNumber];
+          couponId = selected === undefined ? preview.best_coupon_id || null : selected || null;
+        }
+        const payload = {
+          shop_number: String(shopNumber),
+          address_id: String(addressId),
+          product_ids: items.map(function (item) { return String(item.product_id); }),
+          coupon_id: couponId,
+          allow_coupon_degrade: Boolean(state.allowDegrade[shopNumber]),
+        };
+        try {
+          const order = await api("/api/v1/orders", {
+            method: "POST",
+            headers: { "Idempotency-Key": makeIdempotencyKey() },
+            body: payload,
+          });
+          showToast("下单成功，订单号 " + order.order_id, "success");
+          delete state.previews[shopNumber];
+          delete state.selectedCoupons[shopNumber];
+          await Promise.allSettled([loadCart(), loadOrders(), loadProducts(), loadOps()]);
+          closeCart();
+        } catch (error) {
+          showToast("下单失败：" + error.message, error.status === 503 ? "warning" : "error");
+        }
+      }
+
+      async function orderAction(orderId, action) {
+        try {
+          if (action === "pay") {
+            await api("/api/v1/orders/" + orderId + "/pay", { method: "POST" });
+            showToast("支付成功，优惠券核销已进入 Outbox 流程", "success");
+          } else if (action === "cancel") {
+            await api("/api/v1/orders/" + orderId + "/cancel", { method: "POST" });
+            showToast("订单已取消，库存已回补", "success");
+          } else if (action === "refund") {
+            await api("/api/v1/orders/" + orderId + "/refund", {
+              method: "POST",
+              body: { reason: "演示退款申请" },
+            });
+            showToast("退款申请已提交，等待商家审批", "success");
+          }
+          await Promise.allSettled([
+            loadOrders(),
+            loadProducts(),
+            loadOps(),
+            isMerchant() ? loadMerchantRefunds() : Promise.resolve(),
+          ]);
+        } catch (error) {
+          showToast("操作失败：" + error.message, "error");
+        }
+      }
+
+      async function decideRefund(refundId, approve, note) {
+        try {
+          await api("/api/v1/merchant/refunds/" + refundId + "/decide", {
+            method: "POST",
+            body: { approve: approve, merchant_note: note || "" },
+          });
+          showToast(approve ? "已同意退款并回补库存" : "已拒绝退款", "success");
+          await Promise.allSettled([
+            loadMerchantRefunds(),
+            loadMerchantProducts(),
+            loadOrders(),
+            loadProducts(),
+            loadOps(),
+          ]);
+        } catch (error) {
+          showToast("审批失败：" + error.message, "error");
+        }
+      }
+
+      async function sweepNow() {
+        try {
+          const result = await api("/api/v1/ops/sweep-now", { method: "POST", auth: false });
+          showToast("已关闭 " + result.closed_orders + " 个超时订单，派发 " + result.dispatched_outbox + " 条 Outbox 事件", "success");
+          const tasks = [loadOps(), loadOrders(), loadProducts()];
+          if (state.token) {
+            tasks.push(loadCart());
+          }
+          await Promise.allSettled(tasks);
+        } catch (error) {
+          showToast("触发失败：" + error.message, "error");
+        }
+      }
+
+      function openCart() {
+        byId("cart-overlay").classList.remove("hidden");
+        byId("cart-drawer").classList.remove("translate-x-full");
+      }
+
+      function closeCart() {
+        byId("cart-drawer").classList.add("translate-x-full");
+        byId("cart-overlay").classList.add("hidden");
+      }
+
+      function toggleAddressForm(show) {
+        const form = byId("address-form");
+        if (show) {
+          form.classList.remove("hidden");
+          form.style.display = "grid";
+        } else {
+          form.classList.add("hidden");
+          form.style.display = "";
+        }
+      }
+
+      async function submitAddressForm(event) {
+        event.preventDefault();
+        if (!state.token) {
+          openAuthModal("login");
+          return;
+        }
+        const payload = {
+          receiver_name: byId("address-receiver").value.trim(),
+          phone: byId("address-phone").value.trim(),
+          province: byId("address-province").value.trim(),
+          city: byId("address-city").value.trim(),
+          detail: byId("address-detail").value.trim(),
+          is_default: byId("address-default").checked,
+        };
+        try {
+          const created = await api("/api/v1/addresses", { method: "POST", body: payload });
+          state.selectedAddressId = String(created.id);
+          showToast("地址已保存", "success");
+          byId("address-form").reset();
+          toggleAddressForm(false);
+          await loadAddresses();
+          renderCart();
+        } catch (error) {
+          showToast("保存地址失败：" + error.message, "error");
+        }
+      }
+
+      function renderAddressOptions() {
+        const select = byId("address-select");
+        clearNode(select);
+        if (!state.addresses.length) {
+          const option = createEl("option", "", "暂无地址，请点击右上角新增");
+          option.value = "";
+          select.appendChild(option);
+          return;
+        }
+        state.addresses.forEach(function (address) {
+          const option = createEl("option", "", address.receiver_name + " · " + address.phone + " · " + address.province + address.city + address.detail + (address.is_default ? "（默认）" : ""));
+          option.value = String(address.id);
+          select.appendChild(option);
+        });
+        const exists = state.addresses.some(function (address) {
+          return String(address.id) === String(state.selectedAddressId);
+        });
+        if (exists) {
+          select.value = String(state.selectedAddressId);
+        } else if (select.options.length) {
+          select.selectedIndex = 0;
+          state.selectedAddressId = select.value;
+        }
+      }
+
+      function switchView(view) {
+        state.view = view;
+        document.querySelectorAll("[data-view-panel]").forEach(function (panel) {
+          panel.classList.toggle("hidden", panel.dataset.viewPanel !== view);
+        });
+        document.querySelectorAll(".view-tab").forEach(function (button) {
+          const active = button.dataset.view === view;
+          button.className = "view-tab token-transition rounded-full px-3 py-1.5 font-medium " + (active ? "bg-brand text-white" : "text-ink hover:text-brand");
+        });
+        if (view === "ops") {
+          loadOps();
+        }
+        if (view === "merchant" && isMerchant()) {
+          loadMerchantProducts();
+          loadMerchantRefunds();
+        }
+      }
+
+      function bindEvents() {
+        byId("demo-buyer-btn").addEventListener("click", function () { demoLogin("buyer_demo", "buyer"); });
+        byId("demo-merchant-btn").addEventListener("click", function () { demoLogin("merchant_demo", "merchant"); });
+        byId("auth-open-btn").addEventListener("click", function () { openAuthModal("login"); });
+        byId("auth-close-btn").addEventListener("click", closeAuthModal);
+        byId("logout-btn").addEventListener("click", logout);
+        document.querySelectorAll(".auth-tab").forEach(function (button) {
+          button.addEventListener("click", function () { switchAuthTab(button.dataset.authTab); });
+        });
+        byId("register-role").addEventListener("change", function (event) {
+          byId("register-shop-field").classList.toggle("hidden", event.target.value !== "MERCHANT");
+        });
+        byId("login-form").addEventListener("submit", async function (event) {
+          event.preventDefault();
+          try {
+            await login(byId("login-username").value.trim(), byId("login-password").value);
+          } catch (error) {
+            showToast("登录失败：" + error.message, "error");
+          }
+        });
+        byId("register-form").addEventListener("submit", async function (event) {
+          event.preventDefault();
+          const role = byId("register-role").value;
+          const payload = {
+            username: byId("register-username").value.trim(),
+            password: byId("register-password").value,
+            role: role,
+            shop_number: role === "MERCHANT" ? byId("register-shop").value.trim() : null,
+          };
+          try {
+            const data = await api("/api/v1/auth/register", { method: "POST", auth: false, body: payload });
+            setAuth(data.access_token, data.user);
+            showToast("注册成功：" + data.user.username, "success");
+            closeAuthModal();
+            await refreshAll();
+          } catch (error) {
+            showToast("注册失败：" + error.message, "error");
+          }
+        });
+        byId("search-form").addEventListener("submit", function (event) {
+          event.preventDefault();
+          state.searchKeyword = byId("search-input").value.trim();
+          loadProducts();
+        });
+        byId("search-input").addEventListener("input", function (event) {
+          if (!event.target.value.trim()) {
+            state.searchKeyword = "";
+            loadProducts();
+          }
+        });
+        document.querySelectorAll(".view-tab").forEach(function (button) {
+          button.addEventListener("click", function () { switchView(button.dataset.view); });
+        });
+        byId("cart-toggle-btn").addEventListener("click", async function () {
+          if (!state.token) {
+            openAuthModal("login");
+            showToast("请先登录买家账号", "warning");
+            return;
+          }
+          openCart();
+          await Promise.allSettled([loadCart(), loadAddresses()]);
+          await loadPreviews();
+        });
+        byId("cart-close-btn").addEventListener("click", closeCart);
+        byId("cart-overlay").addEventListener("click", closeCart);
+        byId("address-add-toggle").addEventListener("click", function () {
+          const form = byId("address-form");
+          toggleAddressForm(form.classList.contains("hidden"));
+        });
+        byId("address-cancel").addEventListener("click", function () { toggleAddressForm(false); });
+        byId("address-select").addEventListener("change", function (event) {
+          state.selectedAddressId = event.target.value || null;
+        });
+        byId("address-form").addEventListener("submit", submitAddressForm);
+        byId("orders-refresh-btn").addEventListener("click", function () { loadOrders(); });
+        byId("product-form").addEventListener("submit", submitProductForm);
+        byId("product-cancel-edit").addEventListener("click", resetProductForm);
+        byId("merchant-products-refresh").addEventListener("click", function () { loadMerchantProducts(); });
+        byId("outbox-refresh-btn").addEventListener("click", function () { loadOps(); });
+        byId("sweep-now-btn").addEventListener("click", sweepNow);
+        byId("coupon-center-btn").addEventListener("click", function () {
+          showToast("请前往 coupon-hub 演示台领取优惠券", "info");
+        });
+        document.addEventListener("keydown", function (event) {
+          if (event.key === "Escape") {
+            closeAuthModal();
+            closeCart();
+          }
+        });
+        byId("auth-modal").addEventListener("click", function (event) {
+          if (event.target === byId("auth-modal")) {
+            closeAuthModal();
+          }
+        });
+      }
+
+      function init() {
+        bindEvents();
+        renderAuthState();
+        switchView("buyer");
+        refreshAll();
+        window.setInterval(function () {
+          if (!document.hidden) {
+            loadOps();
+          }
+        }, 15000);
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", init);
+      } else {
+        init();
+      }
+    })();
   </script>
 </body>
 </html>
