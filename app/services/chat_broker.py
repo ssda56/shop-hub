@@ -19,6 +19,9 @@ from app.core.security import UserRole
 logger = get_logger(__name__)
 CHAT_EVENT_CHANNEL = "shop:chat:events"
 CHAT_TICKET_PREFIX = "shop:chat:ticket:"
+_CONSUME_TICKET_LUA = (
+    "local v = redis.call('GET', KEYS[1]); if v then redis.call('DEL', KEYS[1]) end; return v"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,7 +156,7 @@ class ChatBroker:
         if not ticket:
             return None
         if self._settings.redis_url and self._redis is not None:
-            raw = await self._redis.getdel(self._ticket_key(ticket))
+            raw = await self._redis.eval(_CONSUME_TICKET_LUA, 1, self._ticket_key(ticket))
             if raw is None:
                 return None
             return self._decode_identity(raw)
