@@ -40,6 +40,15 @@ def test_web_index_forbids_innerhtml() -> None:
     assert "innerHTML" not in html
 
 
+def test_web_index_coupon_center_link_targets_center_path() -> None:
+    html = (REPO_ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    assert "innerHTML" not in html
+    assert "function buildCouponCenterUrl" in html
+    assert '"/center"' in html
+    assert "return_url=" in html
+    assert "user_id=" in html
+
+
 def test_coupon_public_url_validation_and_normalization() -> None:
     https = Settings(coupon_public_url="  https://coupon.thejobpolicy.dev/  ")
     assert https.coupon_public_url == "https://coupon.thejobpolicy.dev"

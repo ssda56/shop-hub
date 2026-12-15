@@ -353,6 +353,7 @@
       const TOKEN_KEY = "shophub.token";
       const USER_KEY = "shophub.user";
       const DEMO_PASSWORD = "demo123456";
+      const DEFAULT_SHOP_NUMBER = "10001";
 
       const state = {
         token: localStorage.getItem(TOKEN_KEY) || "",
@@ -581,6 +582,7 @@
         state.idempotencyKeys = {};
         resetProductForm();
         renderAuthState();
+        renderCouponCenterLink();
       }
 
       function clearAuth() {
@@ -589,6 +591,7 @@
         localStorage.removeItem(TOKEN_KEY);
         localStorage.removeItem(USER_KEY);
         renderAuthState();
+        renderCouponCenterLink();
       }
 
       function openAuthModal(tab) {
@@ -653,6 +656,7 @@
         renderOrders();
         renderMerchantProducts();
         renderMerchantRefunds();
+        renderCouponCenterLink();
         showToast("已退出登录", "info");
       }
 
@@ -764,12 +768,39 @@
         return typeof value === "string" && /^https?:\/\//.test(value.trim());
       }
 
+      function buildCouponCenterUrl(baseUrl) {
+        const raw = typeof baseUrl === "string" ? baseUrl.trim() : "";
+        if (!isHttpUrl(raw)) {
+          return "";
+        }
+        let target = raw.replace(/\/+$/, "");
+        if (!/\/center$/i.test(target)) {
+          target += "/center";
+        }
+        const params = ["return_url=" + encodeURIComponent(window.location.origin)];
+        if (state.user && state.user.user_id) {
+          params.push("user_id=" + encodeURIComponent(String(state.user.user_id)));
+          if (state.user.role === "BUYER") {
+            params.push("shop_number=" + encodeURIComponent(DEFAULT_SHOP_NUMBER));
+          }
+        }
+        return target + (target.indexOf("?") === -1 ? "?" : "&") + params.join("&");
+      }
+
+      function renderCouponCenterLink() {
+        const link = byId("coupon-center-btn");
+        if (!link) {
+          return;
+        }
+        link.setAttribute("href", buildCouponCenterUrl(state.couponPublicUrl) || "#");
+      }
+
       function applyCouponPublicUrl(value) {
         if (!isHttpUrl(value)) {
           return false;
         }
         state.couponPublicUrl = value.trim();
-        byId("coupon-center-btn").setAttribute("href", state.couponPublicUrl);
+        renderCouponCenterLink();
         return true;
       }
 
@@ -1824,7 +1855,11 @@
               showToast("暂时无法获取优惠券中心地址，请稍后重试", "error");
               return;
             }
-            const opened = window.open(state.couponPublicUrl, "_blank", "noopener,noreferrer");
+            const opened = window.open(
+              buildCouponCenterUrl(state.couponPublicUrl),
+              "_blank",
+              "noopener,noreferrer"
+            );
             if (!opened) {
               showToast("浏览器拦截了新窗口，请再点击一次按钮", "warning");
             }
@@ -1851,6 +1886,7 @@
         bindEvents();
         renderProductImagePreview();
         renderAuthState();
+        renderCouponCenterLink();
         switchView("buyer");
         refreshAll();
         window.setInterval(function () {
