@@ -10,6 +10,8 @@ from app.core.security import UserRole
 
 POSITIVE_ID_PATTERN = r"^[1-9][0-9]*$"
 PositiveId = Annotated[str, Field(pattern=POSITIVE_ID_PATTERN)]
+PRODUCT_IMAGE_URL_PATTERN = r"^/uploads/products/[a-f0-9]{32}\.(png|jpg|webp)$"
+ProductImageUrl = Annotated[str, Field(max_length=255, pattern=PRODUCT_IMAGE_URL_PATTERN)]
 
 
 class RegisterRequest(BaseModel):
@@ -62,6 +64,7 @@ class ProductCreateRequest(BaseModel):
     price: Decimal = Field(..., gt=0)
     stock: int = Field(..., ge=0)
     status: Literal[0, 1] = 1
+    image_url: ProductImageUrl | None = None
 
 
 class ProductUpdateRequest(BaseModel):
@@ -70,6 +73,7 @@ class ProductUpdateRequest(BaseModel):
     price: Decimal | None = Field(default=None, gt=0)
     stock: int | None = Field(default=None, ge=0)
     status: Literal[0, 1] | None = None
+    image_url: ProductImageUrl | None = None
 
 
 class ProductResponse(BaseModel):
@@ -80,6 +84,11 @@ class ProductResponse(BaseModel):
     price: Decimal
     stock: int
     status: int
+    image_url: ProductImageUrl | None = None
+
+
+class ProductImageUploadResponse(BaseModel):
+    image_url: ProductImageUrl
 
 
 class CartItemUpsertRequest(BaseModel):

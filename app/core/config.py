@@ -1,6 +1,7 @@
 """Typed application settings loaded from `.env` via pydantic-settings."""
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -50,6 +51,10 @@ class Settings(BaseSettings):
     outbox_max_retries: int = 8
     enable_background_sweepers: bool = True
 
+    # Product image uploads (local static hosting, no external OSS)
+    upload_dir: Path = Path("./data/uploads")
+    max_image_size_mb: int = 5
+
     @field_validator("db_name")
     @classmethod
     def validate_db_name(cls, value: str) -> str:
@@ -63,6 +68,7 @@ class Settings(BaseSettings):
         "outbox_sweep_interval_seconds",
         "outbox_max_retries",
         "jwt_expire_minutes",
+        "max_image_size_mb",
     )
     @classmethod
     def validate_positive_int(cls, value: int) -> int:

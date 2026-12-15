@@ -75,6 +75,11 @@ def create_app() -> FastAPI:
     )
     app.include_router(api_router)
 
+    settings = get_settings()
+    settings.upload_dir.mkdir(parents=True, exist_ok=True)
+    (settings.upload_dir / "products").mkdir(parents=True, exist_ok=True)
+    app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name="uploads")
+
     if WEB_DIR.exists():
         app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
 

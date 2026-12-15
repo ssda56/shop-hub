@@ -1,11 +1,24 @@
 """REST API routes for Auth, Catalog, Cart, Addresses, Checkout/Orders, Merchant, and Ops."""
 
+import asyncio
 from typing import Annotated, Any
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Header,
+    HTTPException,
+    Path,
+    Query,
+    Request,
+    UploadFile,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_db_session, require_merchant
+from app.core.logging import get_logger
 from app.core.security import AuthError, TokenPayload
 from app.schemas import (
     POSITIVE_ID_PATTERN,
@@ -22,6 +35,7 @@ from app.schemas import (
     OrderResponse,
     OutboxEventResponse,
     ProductCreateRequest,
+    ProductImageUploadResponse,
     ProductResponse,
     ProductUpdateRequest,
     RefundCreateRequest,
@@ -35,6 +49,39 @@ from app.services.order_service import CouponDegradeRequiredError, OrderConflict
 
 router = APIRouter(prefix="/api/v1", tags=["shop-hub"])
 PositivePathId = Annotated[str, Path(pattern=POSITIVE_ID_PATTERN)]
+logger = get_logger(__name__)
+
+UPLOAD_CHUNK_SIZE = 64 * 1024
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+JPEG_MAGIC = b"\xff\xd8\xff"
+WEBP_RIFF_MAGIC = b"RIFF"
+WEBP_TAG = b"WEBP"
+
+
+def _detect_image_extension(data: bytes) -> str | None:
+    """Return the extension implied by verified file magic bytes, if supported."""
+    if data.startswith(PNG_MAGIC):
+        return "png"
+    if data.startswith(JPEG_MAGIC):
+        return "jpg"
+    if len(data) >= 12 and data[:4] == WEBP_RIFF_MAGIC and data[8:12] == WEBP_TAG:
+        return "webp"
+    return None
+
+
+async def _read_upload_limited(upload: UploadFile, max_bytes: int) -> bytes:
+    """Read an upload in chunks while enforcing the configured byte limit."""
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await upload.read(UPLOAD_CHUNK_SIZE)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(status_code=413, detail="image exceeds the size limit")
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 @router.get("/health")
@@ -103,6 +150,35 @@ async def list_merchant_products(
     return await request.app.state.catalog_service.list_merchant_products(
         session, shop_number=merchant.shop_number
     )
+
+
+@router.post("/merchant/products/upload-image", response_model=ProductImageUploadResponse)
+async def upload_product_image(
+    request: Request,
+    file: Annotated[UploadFile, File(...)],
+    merchant: Annotated[TokenPayload, Depends(require_merchant)],
+) -> ProductImageUploadResponse:
+    settings = request.app.state.settings
+    max_bytes = settings.max_image_size_mb * 1024 * 1024
+    try:
+        data = await _read_upload_limited(file, max_bytes)
+    finally:
+        await file.close()
+    extension = _detect_image_extension(data)
+    if extension is None:
+        raise HTTPException(status_code=422, detail="unsupported or invalid image content")
+    products_dir = settings.upload_dir / "products"
+    products_dir.mkdir(parents=True, exist_ok=True)
+    filename = f"{uuid4().hex}.{extension}"
+    await asyncio.to_thread((products_dir / filename).write_bytes, data)
+    image_url = f"/uploads/products/{filename}"
+    logger.info(
+        "product_image_uploaded",
+        filename=filename,
+        size=len(data),
+        shop_number=merchant.shop_number,
+    )
+    return ProductImageUploadResponse(image_url=image_url)
 
 
 @router.patch("/merchant/products/{product_id}", response_model=ProductResponse)

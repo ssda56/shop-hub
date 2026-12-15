@@ -48,6 +48,7 @@ def _product_response(product: Product) -> ProductResponse:
         price=product.price,
         stock=product.stock,
         status=product.status,
+        image_url=product.image_url,
     )
 
 
@@ -121,6 +122,7 @@ class CatalogService:
             price=req.price,
             stock=req.stock,
             status=req.status,
+            image_url=req.image_url,
         )
         session.add(product)
         await session.commit()
@@ -143,6 +145,8 @@ class CatalogService:
         if product.shop_number != shop_number:
             raise ForbiddenActionError("product does not belong to this shop")
         updates = req.model_dump(exclude_unset=True, exclude_none=True)
+        if "image_url" in req.model_fields_set and req.image_url is None:
+            updates["image_url"] = None
         for field, value in updates.items():
             setattr(product, field, value)
         product.updated_at = now_mysql_naive()

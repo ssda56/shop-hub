@@ -21,6 +21,14 @@ def test_settings_allow_only_shop_db() -> None:
             cfg.build_mysql_url(forbidden)
 
 
+def test_upload_settings_validation(tmp_path: Path) -> None:
+    cfg = Settings(upload_dir=tmp_path / "uploads", max_image_size_mb=5)
+    assert cfg.upload_dir == tmp_path / "uploads"
+    assert cfg.max_image_size_mb == 5
+    with pytest.raises(ValueError, match="positive"):
+        Settings(max_image_size_mb=0)
+
+
 def test_coupon_sdk_is_importable_and_isolated() -> None:
     assert hasattr(coupon_sdk, "AsyncCouponClient")
     assert hasattr(coupon_sdk, "CouponConflictError")

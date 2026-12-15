@@ -168,6 +168,20 @@
             <label class="block text-xs font-medium text-muted">商品描述
               <textarea id="product-description" rows="3" maxlength="2000" class="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm text-ink outline-none focus:border-brand"></textarea>
             </label>
+            <div class="space-y-2">
+              <div class="text-xs font-medium text-muted">商品图片（PNG / JPG / WebP，≤ 5 MB）</div>
+              <div class="flex items-center gap-3">
+                <div id="product-image-preview" class="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-line bg-surface text-[10px] text-muted">暂无图片</div>
+                <div class="flex flex-col items-start gap-2">
+                  <label class="inline-flex cursor-pointer items-center justify-center rounded-full border border-line px-3 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand">
+                    选择图片
+                    <input id="product-image-input" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only" />
+                  </label>
+                  <button id="product-image-clear" type="button" class="hidden rounded-full border border-line px-3 py-1.5 text-xs font-medium text-muted token-transition hover:border-deal hover:text-deal">清除图片</button>
+                </div>
+              </div>
+              <div id="product-image-status" class="text-[11px] text-muted"></div>
+            </div>
             <div class="grid grid-cols-2 gap-3">
               <label class="block text-xs font-medium text-muted">价格（元）
                 <input id="product-price" type="number" min="0.01" step="0.01" required class="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm text-ink outline-none focus:border-brand" />
@@ -357,6 +371,7 @@
         checkoutPending: {},
         idempotencyKeys: {},
         editingProductId: null,
+        productImageUrl: null,
       };
 
       try {
@@ -429,7 +444,7 @@
         return node;
       }
 
-      function productIcon(title) {
+      function productIcon(title, sizeClass) {
         const svg = svgEl("svg", {
           viewBox: "0 0 64 64",
           fill: "none",
@@ -437,7 +452,7 @@
           "stroke-width": "2.2",
           "stroke-linecap": "round",
           "stroke-linejoin": "round",
-          class: "h-20 w-20",
+          class: sizeClass || "h-20 w-20",
         });
         const name = title || "";
         function add(tag, attrs) {
@@ -812,7 +827,19 @@
         products.forEach(function (product) {
           const card = createEl("article", "group flex flex-col overflow-hidden rounded-2xl border border-line bg-white soft-shadow token-transition hover:-translate-y-0.5");
           const cover = createEl("div", "relative flex h-44 items-center justify-center bg-surface");
-          cover.appendChild(productIcon(product.title));
+          if (product.image_url) {
+            const img = createEl("img", "h-full w-full object-contain p-3");
+            img.src = product.image_url;
+            img.alt = product.title;
+            img.setAttribute("loading", "lazy");
+            img.onerror = function () {
+              img.remove();
+              cover.insertBefore(productIcon(product.title), cover.firstChild);
+            };
+            cover.appendChild(img);
+          } else {
+            cover.appendChild(productIcon(product.title));
+          }
           cover.appendChild(createEl("span", "absolute left-3 top-3 rounded-full bg-deal px-2.5 py-1 text-[11px] font-bold text-white", "券后更省"));
           card.appendChild(cover);
           const body = createEl("div", "flex flex-1 flex-col p-4");
@@ -913,10 +940,27 @@
         state.merchantProducts.forEach(function (product) {
           const row = createEl("div", "rounded-xl border border-line p-3");
           const top = createEl("div", "flex items-start justify-between gap-3");
+          const summary = createEl("div", "flex min-w-0 items-start gap-3");
+          const cover = createEl("div", "flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface");
+          if (product.image_url) {
+            const img = createEl("img", "h-full w-full object-contain p-3");
+            img.src = product.image_url;
+            img.alt = product.title;
+            img.setAttribute("loading", "lazy");
+            img.onerror = function () {
+              img.remove();
+              cover.appendChild(productIcon(product.title, "h-12 w-12"));
+            };
+            cover.appendChild(img);
+          } else {
+            cover.appendChild(productIcon(product.title, "h-12 w-12"));
+          }
+          summary.appendChild(cover);
           const info = createEl("div", "min-w-0");
           info.appendChild(createEl("div", "truncate text-sm font-semibold text-ink", product.title));
           info.appendChild(createEl("div", "mt-1 text-xs text-muted", "价格 " + money(product.price) + " · 库存 " + product.stock));
-          top.appendChild(info);
+          summary.appendChild(info);
+          top.appendChild(summary);
           const online = Number(product.status) === 1;
           top.appendChild(createEl("span", "inline-flex shrink-0 items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold " + (online ? "border-[#BBF7D0] bg-[#F0FDF4] text-success" : "border-line bg-surface text-muted"), online ? "上架" : "下架"));
           row.appendChild(top);
@@ -942,6 +986,10 @@
         byId("product-price").value = product.price;
         byId("product-stock").value = product.stock;
         byId("product-status").value = String(product.status);
+        state.productImageUrl = product.image_url || null;
+        byId("product-image-input").value = "";
+        byId("product-image-status").textContent = product.image_url ? "已回显现有图片" : "";
+        renderProductImagePreview();
         byId("product-form-title").textContent = "编辑商品";
         byId("product-submit").textContent = "保存修改";
         byId("product-cancel-edit").classList.remove("hidden");
@@ -953,9 +1001,100 @@
         byId("product-id").value = "";
         byId("product-form").reset();
         byId("product-status").value = "1";
+        state.productImageUrl = null;
+        byId("product-image-status").textContent = "";
+        renderProductImagePreview();
         byId("product-form-title").textContent = "发布商品";
         byId("product-submit").textContent = "发布商品";
         byId("product-cancel-edit").classList.add("hidden");
+      }
+
+      function renderProductImagePreview() {
+        const preview = byId("product-image-preview");
+        clearNode(preview);
+        const clearButton = byId("product-image-clear");
+        if (!state.productImageUrl) {
+          preview.textContent = "暂无图片";
+          clearButton.classList.add("hidden");
+          return;
+        }
+        const img = createEl("img", "h-full w-full object-contain p-3");
+        img.src = state.productImageUrl;
+        img.alt = "商品图片预览";
+        img.setAttribute("loading", "lazy");
+        img.onerror = function () {
+          img.remove();
+          preview.textContent = "图片加载失败";
+        };
+        preview.appendChild(img);
+        clearButton.classList.remove("hidden");
+      }
+
+      async function uploadProductImage(file) {
+        if (!state.token) {
+          openAuthModal("login");
+          showToast("请先登录商家账号", "warning");
+          return null;
+        }
+        const formData = new FormData();
+        formData.append("file", file);
+        let response;
+        try {
+          response = await fetch("/api/v1/merchant/products/upload-image", {
+            method: "POST",
+            headers: { Authorization: "Bearer " + state.token },
+            body: formData,
+          });
+        } catch (error) {
+          throw new Error("图片上传失败，请确认后端已启动");
+        }
+        let payload = null;
+        try {
+          payload = await response.json();
+        } catch (error) {
+          payload = null;
+        }
+        if (!response.ok) {
+          let detail = "图片上传失败 (" + response.status + ")";
+          if (payload && payload.detail !== undefined) {
+            detail = typeof payload.detail === "string" ? payload.detail : JSON.stringify(payload.detail);
+          }
+          const uploadError = new Error(detail);
+          uploadError.status = response.status;
+          throw uploadError;
+        }
+        return payload;
+      }
+
+      async function handleProductImageSelected(event) {
+        const input = event.target;
+        const file = input.files && input.files[0];
+        if (!file) {
+          return;
+        }
+        const status = byId("product-image-status");
+        status.textContent = "上传中…";
+        try {
+          const payload = await uploadProductImage(file);
+          if (payload && payload.image_url) {
+            state.productImageUrl = payload.image_url;
+            renderProductImagePreview();
+            status.textContent = "图片已上传，保存商品后生效";
+            showToast("图片上传成功", "success");
+          }
+        } catch (error) {
+          status.textContent = "上传失败：" + error.message;
+          showToast("图片上传失败：" + error.message, error.status === 413 ? "warning" : "error");
+        } finally {
+          input.value = "";
+        }
+      }
+
+      function clearProductImage() {
+        state.productImageUrl = null;
+        byId("product-image-input").value = "";
+        byId("product-image-status").textContent = "图片已清除，保存商品后生效";
+        renderProductImagePreview();
       }
 
       async function submitProductForm(event) {
@@ -966,12 +1105,13 @@
           price: Number(byId("product-price").value),
           stock: Number(byId("product-stock").value),
           status: Number(byId("product-status").value),
+          image_url: state.productImageUrl || null,
         };
         try {
           if (state.editingProductId) {
             const updated = await api("/api/v1/merchant/products/" + state.editingProductId, {
               method: "PATCH",
-              body: { title: payload.title, description: payload.description, price: payload.price, stock: payload.stock, status: payload.status },
+              body: { title: payload.title, description: payload.description, price: payload.price, stock: payload.stock, status: payload.status, image_url: payload.image_url },
             });
             showToast("商品已更新：" + updated.title, "success");
           } else {
@@ -1637,6 +1777,8 @@
         byId("orders-refresh-btn").addEventListener("click", function () { loadOrders(); });
         byId("product-form").addEventListener("submit", submitProductForm);
         byId("product-cancel-edit").addEventListener("click", resetProductForm);
+        byId("product-image-input").addEventListener("change", handleProductImageSelected);
+        byId("product-image-clear").addEventListener("click", clearProductImage);
         byId("merchant-products-refresh").addEventListener("click", function () { loadMerchantProducts(); });
         byId("outbox-refresh-btn").addEventListener("click", function () { loadOps(); });
         byId("sweep-now-btn").addEventListener("click", sweepNow);
@@ -1658,6 +1800,7 @@
 
       function init() {
         bindEvents();
+        renderProductImagePreview();
         renderAuthState();
         switchView("buyer");
         refreshAll();

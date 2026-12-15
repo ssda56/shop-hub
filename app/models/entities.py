@@ -57,6 +57,7 @@ class Product(Base):
     price: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     stock: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     status: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=1)
+    image_url: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now_mysql_naive)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=now_mysql_naive, onupdate=now_mysql_naive
