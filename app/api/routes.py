@@ -45,6 +45,7 @@ from app.schemas import (
     CouponWalletStatus,
     FavoriteItemResponse,
     LoginRequest,
+    MerchantDashboardResponse,
     OpsStatusResponse,
     OrderCreateRequest,
     OrderResponse,
@@ -744,6 +745,22 @@ async def request_refund(
         )
     except OrderConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.get("/merchant/dashboard", response_model=MerchantDashboardResponse)
+async def merchant_dashboard(
+    request: Request,
+    merchant: Annotated[TokenPayload, Depends(require_merchant)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    low_stock_threshold: Annotated[int, Query(ge=1, le=100)] = 10,
+) -> MerchantDashboardResponse:
+    """Return live KPIs for the authenticated merchant's own shop only."""
+    assert merchant.shop_number is not None
+    return await request.app.state.order_service.get_merchant_dashboard(
+        session,
+        merchant_shop_number=merchant.shop_number,
+        low_stock_threshold=low_stock_threshold,
+    )
 
 
 @router.get("/merchant/orders", response_model=list[OrderResponse])

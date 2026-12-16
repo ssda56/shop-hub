@@ -605,6 +605,40 @@
         <p class="mt-2 text-sm text-muted">请使用 MERCHANT 账号登录。</p>
       </div>
       <div id="merchant-workspace" class="hidden space-y-6">
+        <section id="merchant-dashboard" class="min-w-0 rounded-3xl border border-line bg-gradient-to-br from-[#F7F9FF] via-white to-[#FFFBEB] p-3 soft-shadow sm:p-5" aria-labelledby="merchant-dashboard-title">
+          <div class="flex min-w-0 flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex min-w-0 flex-wrap items-center gap-2">
+                <h2 id="merchant-dashboard-title" class="text-lg font-bold text-ink">店铺经营概览</h2>
+                <span id="merchant-dashboard-shop" class="max-w-full truncate rounded-full border border-[#C7D2FE] bg-white px-2.5 py-1 text-[11px] font-semibold text-brand">店铺 #—</span>
+              </div>
+              <p class="mt-1 text-[11px] leading-relaxed text-muted sm:text-xs">仅统计当前登录店铺的实时经营数据</p>
+            </div>
+            <button id="merchant-dashboard-refresh" type="button" class="inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-full border border-line bg-white px-4 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-60">刷新</button>
+          </div>
+          <div class="mt-4 grid min-w-0 grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+            <div id="merchant-kpi-gmv-card" class="min-w-0 rounded-2xl border border-line bg-white p-3 soft-shadow sm:p-4">
+              <div class="text-[11px] font-medium leading-5 text-muted sm:text-xs">今日销售额（GMV）</div>
+              <div id="merchant-kpi-gmv" class="mt-2 break-words text-xl font-bold leading-tight tracking-tight text-ink sm:text-2xl xl:text-3xl">—</div>
+              <div id="merchant-kpi-gmv-sub" class="mt-1.5 break-words text-[11px] leading-relaxed text-muted sm:text-xs">今日成交 — 单</div>
+            </div>
+            <button id="merchant-kpi-ship-card" type="button" class="min-w-0 rounded-2xl border border-line bg-white p-3 text-left soft-shadow token-transition hover:-translate-y-0.5 hover:border-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C7D2FE] sm:p-4">
+              <span class="block text-[11px] font-medium leading-5 text-muted sm:text-xs">待发货订单数</span>
+              <span id="merchant-kpi-ship" class="mt-2 block break-words text-xl font-bold leading-tight tracking-tight text-ink tabular-nums sm:text-2xl xl:text-3xl">—</span>
+              <span class="mt-1.5 block text-[11px] font-medium leading-relaxed text-muted sm:text-xs">点击查看待发货</span>
+            </button>
+            <button id="merchant-kpi-refund-card" type="button" class="min-w-0 rounded-2xl border border-line bg-white p-3 text-left soft-shadow token-transition hover:-translate-y-0.5 hover:border-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C7D2FE] sm:p-4">
+              <span class="block text-[11px] font-medium leading-5 text-muted sm:text-xs">待处理退款数</span>
+              <span id="merchant-kpi-refund" class="mt-2 block break-words text-xl font-bold leading-tight tracking-tight text-ink tabular-nums sm:text-2xl xl:text-3xl">—</span>
+              <span class="mt-1.5 block text-[11px] font-medium leading-relaxed text-muted sm:text-xs">点击前往审批</span>
+            </button>
+            <button id="merchant-kpi-stock-card" type="button" class="min-w-0 rounded-2xl border border-line bg-white p-3 text-left soft-shadow token-transition hover:-translate-y-0.5 hover:border-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C7D2FE] sm:p-4">
+              <span class="block text-[11px] font-medium leading-5 text-muted sm:text-xs">低库存预警</span>
+              <span id="merchant-kpi-stock" class="mt-2 block break-words text-xl font-bold leading-tight tracking-tight text-ink tabular-nums sm:text-2xl xl:text-3xl">—</span>
+              <span id="merchant-kpi-stock-sub" class="mt-1.5 block break-words text-[11px] leading-relaxed text-muted sm:text-xs">预警阈值 — · 已售罄 — 件</span>
+            </button>
+          </div>
+        </section>
         <div class="grid gap-6 lg:grid-cols-[minmax(0,420px)_1fr]">
           <form id="product-form" class="space-y-4 rounded-2xl border border-line bg-white p-5 soft-shadow">
             <div class="flex items-center justify-between">
@@ -657,7 +691,7 @@
             </label>
             <button id="product-submit" type="submit" class="w-full rounded-full bg-brand px-4 py-2.5 text-sm font-semibold text-white token-transition hover:bg-brandHover">发布商品</button>
           </form>
-          <div class="rounded-2xl border border-line bg-white p-5 soft-shadow">
+          <div id="merchant-products-module" class="scroll-mt-24 rounded-2xl border border-line bg-white p-5 soft-shadow">
             <div class="flex items-center justify-between">
               <h2 class="text-lg font-bold text-ink">我的商品与库存</h2>
               <button id="merchant-products-refresh" type="button" class="rounded-full border border-line px-4 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand">刷新</button>
@@ -665,7 +699,7 @@
             <div id="merchant-product-list" class="mt-4 space-y-3"></div>
           </div>
         </div>
-        <div class="rounded-2xl border border-line bg-white p-5 soft-shadow">
+        <div id="merchant-refunds-module" class="scroll-mt-24 rounded-2xl border border-line bg-white p-5 soft-shadow">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-lg font-bold text-ink">退款申请审批</h2>
             <span id="refund-count" class="rounded-full bg-surface px-3 py-1 text-xs text-muted">0 条待审</span>
@@ -673,7 +707,7 @@
           <div id="merchant-refund-list" class="mt-4 space-y-3"></div>
           <div id="merchant-refund-empty" class="mt-4 rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">暂无待审退款申请。</div>
         </div>
-        <div id="merchant-orders-module" class="rounded-2xl border border-line bg-white p-5 soft-shadow">
+        <div id="merchant-orders-module" class="scroll-mt-24 rounded-2xl border border-line bg-white p-5 soft-shadow">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 class="text-lg font-bold text-ink">订单管理与发货</h2>
@@ -1089,6 +1123,9 @@
         merchantShipOrderId: null,
         merchantShipSubmitting: false,
         merchantOrdersRequestSeq: 0,
+        merchantDashboard: null,
+        merchantDashboardLoading: false,
+        merchantDashboardRequestSeq: 0,
         cart: [],
         addresses: [],
         orders: [],
@@ -1502,6 +1539,7 @@
         resetProfileData();
         state.token = token;
         state.user = user;
+        resetMerchantDashboard();
         localStorage.setItem(TOKEN_KEY, token);
         localStorage.setItem(USER_KEY, JSON.stringify(user));
         state.previews = {};
@@ -1521,6 +1559,7 @@
         resetProfileData();
         state.token = "";
         state.user = null;
+        resetMerchantDashboard();
         localStorage.removeItem(TOKEN_KEY);
         localStorage.removeItem(USER_KEY);
         resetChatState();
@@ -1694,6 +1733,117 @@
           .then(function () {
             if (requestSeq === state.merchantOrdersRequestSeq) {
               renderMerchantOrders();
+            }
+          });
+      }
+
+      function scrollToMerchantSection(sectionId) {
+        const section = byId(sectionId);
+        if (section) {
+          section.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }
+
+      function resetMerchantDashboard() {
+        state.merchantDashboardRequestSeq += 1;
+        state.merchantDashboard = null;
+        state.merchantDashboardLoading = false;
+        renderMerchantDashboard();
+      }
+
+      function renderMerchantDashboard() {
+        const data = state.merchantDashboard;
+        const loading = Boolean(state.merchantDashboardLoading);
+        const loaded = Boolean(data);
+        const refreshButton = byId("merchant-dashboard-refresh");
+        const shopBadge = byId("merchant-dashboard-shop");
+        if (refreshButton) {
+          refreshButton.disabled = loading;
+          refreshButton.textContent = loading ? "刷新中…" : "刷新";
+        }
+        if (shopBadge) {
+          const currentShop = loaded && data.shop_number
+            ? String(data.shop_number)
+            : (state.user && state.user.shop_number ? String(state.user.shop_number) : "—");
+          shopBadge.textContent = "店铺 #" + currentShop;
+        }
+        const gmvValue = byId("merchant-kpi-gmv");
+        const gmvSub = byId("merchant-kpi-gmv-sub");
+        const shipCard = byId("merchant-kpi-ship-card");
+        const shipValue = byId("merchant-kpi-ship");
+        const refundCard = byId("merchant-kpi-refund-card");
+        const refundValue = byId("merchant-kpi-refund");
+        const stockCard = byId("merchant-kpi-stock-card");
+        const stockValue = byId("merchant-kpi-stock");
+        const stockSub = byId("merchant-kpi-stock-sub");
+        if (!gmvValue || !gmvSub || !shipCard || !shipValue || !refundCard || !refundValue || !stockCard || !stockValue || !stockSub) {
+          return;
+        }
+        const shipCount = loaded ? Math.max(0, Number(data.pending_shipment_count) || 0) : 0;
+        const refundCount = loaded ? Math.max(0, Number(data.pending_refund_count) || 0) : 0;
+        const stockCount = loaded ? Math.max(0, Number(data.low_stock_count) || 0) : 0;
+        const outOfStockCount = loaded ? Math.max(0, Number(data.out_of_stock_count) || 0) : 0;
+        const lowStockProducts = loaded && Array.isArray(data.low_stock_products) ? data.low_stock_products : [];
+        gmvValue.textContent = loaded ? money(data.today_gmv) : "—";
+        gmvSub.textContent = loaded
+          ? "今日成交 " + Math.max(0, Number(data.today_paid_order_count) || 0) + " 单"
+          : "今日成交 — 单";
+        shipValue.textContent = loaded ? String(shipCount) : "—";
+        refundValue.textContent = loaded ? String(refundCount) : "—";
+        stockValue.textContent = loaded ? String(stockCount) : "—";
+        const interactiveCardBase = "min-w-0 rounded-2xl border p-3 text-left soft-shadow token-transition hover:-translate-y-0.5 hover:border-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C7D2FE] sm:p-4";
+        const numericValueBase = "mt-2 block break-words text-xl font-bold leading-tight tracking-tight tabular-nums sm:text-2xl xl:text-3xl ";
+        shipCard.className = interactiveCardBase + " " + (loaded && shipCount > 0 ? "border-brand bg-[#EEF2FF]" : "border-line bg-white");
+        shipValue.className = numericValueBase + (loaded && shipCount > 0 ? "text-brand" : "text-ink");
+        refundCard.className = interactiveCardBase + " " + (loaded && refundCount > 0 ? "border-[#FCA5A5] bg-dealSoft" : "border-line bg-white");
+        refundValue.className = numericValueBase + (loaded && refundCount > 0 ? "text-deal" : "text-ink");
+        stockCard.className = interactiveCardBase + " " + (loaded && stockCount > 0 ? "border-[#FCD34D] bg-[#FFFBEB]" : "border-line bg-white");
+        stockValue.className = numericValueBase + (loaded && stockCount > 0 ? "text-warning" : "text-ink");
+        if (!loaded) {
+          stockSub.textContent = "预警阈值 — · 已售罄 — 件";
+          return;
+        }
+        const threshold = Math.max(0, Number(data.low_stock_threshold) || 0);
+        const previewTitles = lowStockProducts.slice(0, 2).map(function (product) {
+          return String(product && product.title ? product.title : "").trim();
+        }).filter(Boolean);
+        const stockSummary = "预警阈值 ≤ " + threshold + " 件 · 已售罄 " + outOfStockCount + " 件";
+        stockSub.textContent = previewTitles.length
+          ? stockSummary + " · " + previewTitles.join("、")
+          : stockSummary + " · 暂无预警商品";
+      }
+
+      function loadMerchantDashboard() {
+        state.merchantDashboardRequestSeq += 1;
+        const requestSeq = state.merchantDashboardRequestSeq;
+        if (!isMerchant()) {
+          state.merchantDashboard = null;
+          state.merchantDashboardLoading = false;
+          renderMerchantDashboard();
+          return Promise.resolve();
+        }
+        state.merchantDashboardLoading = true;
+        renderMerchantDashboard();
+        return api("/api/v1/merchant/dashboard")
+          .then(function (dashboard) {
+            if (requestSeq !== state.merchantDashboardRequestSeq) {
+              return;
+            }
+            state.merchantDashboard = dashboard || null;
+          })
+          .catch(function (error) {
+            if (requestSeq !== state.merchantDashboardRequestSeq) {
+              return;
+            }
+            if (error.status === 401 || error.status === 403) {
+              state.merchantDashboard = null;
+            }
+            showToast("经营概览加载失败：" + error.message, "error");
+          })
+          .then(function () {
+            if (requestSeq === state.merchantDashboardRequestSeq) {
+              state.merchantDashboardLoading = false;
+              renderMerchantDashboard();
             }
           });
       }
@@ -3301,7 +3451,7 @@
           renderProfileHistory();
         }
         if (isMerchant()) {
-          tasks.push(loadMerchantProducts(), loadMerchantRefunds(), loadMerchantOrders());
+          tasks.push(loadMerchantProducts(), loadMerchantRefunds(), loadMerchantOrders(), loadMerchantDashboard());
         } else {
           state.merchantProducts = [];
           state.refunds = [];
@@ -3309,6 +3459,7 @@
           state.merchantShipOrderId = null;
           state.merchantShipSubmitting = false;
           state.merchantOrdersRequestSeq += 1;
+          resetMerchantDashboard();
           renderMerchantProducts();
           renderMerchantRefunds();
           renderMerchantOrders();
@@ -4516,7 +4667,7 @@
           });
           state.merchantShipOrderId = null;
           showToast("发货成功，订单状态已更新为待收货", "success");
-          await loadMerchantOrders();
+          await Promise.allSettled([loadMerchantOrders(), loadMerchantDashboard()]);
         } catch (error) {
           showToast("发货失败：" + error.message, "error");
           if (error.status === 409 || error.status === 404) {
@@ -4568,7 +4719,22 @@
           summary.appendChild(info);
           top.appendChild(summary);
           const online = Number(product.status) === 1;
-          top.appendChild(createEl("span", "inline-flex shrink-0 items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold " + (online ? "border-[#BBF7D0] bg-[#F0FDF4] text-success" : "border-line bg-surface text-muted"), online ? "上架" : "下架"));
+          const stock = Number(product.stock || 0);
+          let stockStatusLabel = "下架";
+          let stockStatusClass = "border-line bg-surface text-muted";
+          if (online) {
+            if (stock === 0) {
+              stockStatusLabel = "已售罄";
+              stockStatusClass = "border-[#FCA5A5] bg-dealSoft text-deal";
+            } else if (stock > 0 && stock <= 10) {
+              stockStatusLabel = "低库存";
+              stockStatusClass = "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]";
+            } else {
+              stockStatusLabel = "上架";
+              stockStatusClass = "border-[#BBF7D0] bg-[#F0FDF4] text-success";
+            }
+          }
+          top.appendChild(createEl("span", "inline-flex shrink-0 items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold " + stockStatusClass, stockStatusLabel));
           row.appendChild(top);
           const actions = createEl("div", "mt-3 flex flex-wrap gap-2");
           const edit = createEl("button", "inline-flex min-h-[36px] items-center justify-center rounded-full border border-line px-3 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand", "编辑商品");
@@ -4728,7 +4894,7 @@
             showToast("商品已发布：" + created.title, "success");
           }
           resetProductForm();
-          await Promise.allSettled([loadMerchantProducts(), loadProducts()]);
+          await Promise.allSettled([loadMerchantProducts(), loadProducts(), loadMerchantDashboard()]);
         } catch (error) {
           showToast("保存商品失败：" + error.message, "error");
         }
@@ -4739,7 +4905,7 @@
           const nextStatus = Number(product.status) === 1 ? 0 : 1;
           await api("/api/v1/merchant/products/" + product.id, { method: "PATCH", body: { status: nextStatus } });
           showToast(nextStatus === 1 ? "商品已重新上架" : "商品已下架", "success");
-          await Promise.allSettled([loadMerchantProducts(), loadProducts()]);
+          await Promise.allSettled([loadMerchantProducts(), loadProducts(), loadMerchantDashboard()]);
         } catch (error) {
           showToast("操作失败：" + error.message, "error");
         }
@@ -5870,6 +6036,7 @@
             loadMerchantRefunds(),
             loadMerchantOrders(),
             loadMerchantProducts(),
+            loadMerchantDashboard(),
             loadOrders(),
             loadProducts(),
             loadOps(),
@@ -6016,6 +6183,7 @@
           loadMerchantProducts();
           loadMerchantRefunds();
           loadMerchantOrders();
+          loadMerchantDashboard();
         }
         if (target === "buyer" && previousView !== "buyer") {
           syncCatalogPageUrl(Math.max(1, Number(state.catalogPage) || 1), { pushHistory: false });
@@ -6371,6 +6539,29 @@
         byId("cashier-continue-shopping-btn").addEventListener("click", function () {
           switchView("buyer");
           window.scrollTo(0, 0);
+        });
+        byId("merchant-dashboard-refresh").addEventListener("click", function () { loadMerchantDashboard(); });
+        byId("merchant-kpi-ship-card").addEventListener("click", function () {
+          if (!isMerchant()) {
+            return;
+          }
+          state.merchantOrderStatus = "PAID";
+          state.merchantShipOrderId = null;
+          renderMerchantOrderFilters();
+          loadMerchantOrders();
+          scrollToMerchantSection("merchant-orders-module");
+        });
+        byId("merchant-kpi-refund-card").addEventListener("click", function () {
+          if (!isMerchant()) {
+            return;
+          }
+          scrollToMerchantSection("merchant-refunds-module");
+        });
+        byId("merchant-kpi-stock-card").addEventListener("click", function () {
+          if (!isMerchant()) {
+            return;
+          }
+          scrollToMerchantSection("merchant-products-module");
         });
         byId("merchant-orders-refresh").addEventListener("click", function () { loadMerchantOrders(); });
         document.querySelectorAll("[data-merchant-order-status]").forEach(function (button) {

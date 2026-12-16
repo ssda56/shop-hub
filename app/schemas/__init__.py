@@ -339,6 +339,25 @@ class RefundResponse(BaseModel):
     merchant_note: str | None = None
 
 
+class LowStockProductSummary(BaseModel):
+    id: str
+    title: str
+    stock: int
+
+
+class MerchantDashboardResponse(BaseModel):
+    shop_number: str
+    today_gmv: Decimal
+    today_paid_order_count: int
+    pending_shipment_count: int
+    pending_refund_count: int
+    low_stock_threshold: int
+    low_stock_count: int
+    out_of_stock_count: int
+    low_stock_products: list[LowStockProductSummary]
+    server_time: datetime
+
+
 class OutboxEventResponse(BaseModel):
     id: str
     order_id: str

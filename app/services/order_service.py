@@ -28,6 +28,8 @@ from app.schemas import (
     CheckoutCouponOption,
     CheckoutPreviewRequest,
     CheckoutPreviewResponse,
+    LowStockProductSummary,
+    MerchantDashboardResponse,
     OpsStatusResponse,
     OrderCreateRequest,
     OrderItemResponse,
@@ -46,6 +48,15 @@ from app.services.outbox import dispatch_outbox_event, outbox_initial_retry_at
 
 logger = get_logger(__name__)
 CENT = Decimal("0.01")
+# The persisted pending-refund state is REFUND_REQUESTED; REFUNDING is kept as an
+# accepted paid status for API compatibility with the documented GMV contract.
+_GMV_ORDER_STATUSES: tuple[str, ...] = (
+    "PAID",
+    "SHIPPED",
+    "COMPLETED",
+    "REFUNDING",
+    "REFUND_REQUESTED",
+)
 
 
 class OrderConflictError(RuntimeError):
@@ -1026,6 +1037,97 @@ class OrderService:
             )
         ).all()
         return [self._build_refund_response(refund) for refund in refunds]
+
+    async def get_merchant_dashboard(
+        self,
+        session: AsyncSession,
+        *,
+        merchant_shop_number: int,
+        low_stock_threshold: int = 10,
+    ) -> MerchantDashboardResponse:
+        """Aggregate one shop's daily GMV, pending work, and active low-stock alerts."""
+        now = now_mysql_naive()
+        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        tomorrow_start = today_start + timedelta(days=1)
+
+        gmv_sum, gmv_order_count = (
+            await session.execute(
+                select(func.sum(Order.payable_amount), func.count(Order.id)).where(
+                    Order.shop_number == merchant_shop_number,
+                    Order.paid_at >= today_start,
+                    Order.paid_at < tomorrow_start,
+                    Order.status.in_(_GMV_ORDER_STATUSES),
+                )
+            )
+        ).one()
+        today_gmv = _money(Decimal(str(gmv_sum))) if gmv_sum is not None else Decimal("0.00")
+
+        pending_shipment_count = int(
+            await session.scalar(
+                select(func.count())
+                .select_from(Order)
+                .where(
+                    Order.shop_number == merchant_shop_number,
+                    Order.status == "PAID",
+                )
+            )
+            or 0
+        )
+        pending_refund_count = int(
+            await session.scalar(
+                select(func.count())
+                .select_from(Refund)
+                .where(
+                    Refund.shop_number == merchant_shop_number,
+                    Refund.status == "PENDING",
+                )
+            )
+            or 0
+        )
+
+        active_shop_products = (
+            Product.shop_number == merchant_shop_number,
+            Product.status == 1,
+        )
+        low_stock_count = int(
+            await session.scalar(
+                select(func.count())
+                .select_from(Product)
+                .where(*active_shop_products, Product.stock <= low_stock_threshold)
+            )
+            or 0
+        )
+        out_of_stock_count = int(
+            await session.scalar(
+                select(func.count())
+                .select_from(Product)
+                .where(*active_shop_products, Product.stock == 0)
+            )
+            or 0
+        )
+        low_stock_rows = (
+            await session.execute(
+                select(Product.id, Product.title, Product.stock)
+                .where(*active_shop_products, Product.stock <= low_stock_threshold)
+                .order_by(Product.stock.asc(), Product.id.asc())
+                .limit(5)
+            )
+        ).all()
+        return MerchantDashboardResponse(
+            shop_number=str(merchant_shop_number),
+            today_gmv=today_gmv,
+            today_paid_order_count=int(gmv_order_count or 0),
+            pending_shipment_count=pending_shipment_count,
+            pending_refund_count=pending_refund_count,
+            low_stock_threshold=low_stock_threshold,
+            low_stock_count=low_stock_count,
+            out_of_stock_count=out_of_stock_count,
+            low_stock_products=[
+                LowStockProductSummary(id=str(row[0]), title=str(row[1]), stock=int(row[2]))
+                for row in low_stock_rows
+            ],
+            server_time=now,
+        )
 
     async def ops_status(self, session: AsyncSession) -> OpsStatusResponse:
         """Probe coupon-hub health and aggregate degraded orders and outbox counters."""
