@@ -135,7 +135,7 @@
         <div class="pointer-events-none absolute -bottom-16 right-24 h-40 w-40 rounded-full bg-[#FFE4E6]"></div>
       </div>
 
-      <div id="catalog-browse" class="min-w-0 space-y-4">
+      <div id="catalog-browse" class="min-w-0 scroll-mt-24 space-y-4">
         <nav id="catalog-category-nav" class="scrollbar-thin flex w-full max-w-full gap-2 overflow-x-auto pb-1" aria-label="商品分类">
         <button type="button" data-catalog-category="" aria-pressed="true" class="catalog-category-btn inline-flex shrink-0 items-center gap-2 rounded-full border border-brand bg-brand px-3.5 py-2 text-xs font-semibold text-white token-transition sm:text-sm"><span>全部</span><span data-catalog-category-count="all" class="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold text-white">0</span></button>
         <button type="button" data-catalog-category="PERIPHERALS" aria-pressed="false" class="catalog-category-btn inline-flex shrink-0 items-center gap-2 rounded-full border border-line bg-white px-3.5 py-2 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand sm:text-sm"><span>键鼠外设</span><span data-catalog-category-count="PERIPHERALS" class="rounded-full bg-surface px-2 py-0.5 text-[10px] font-bold text-muted">0</span></button>
@@ -196,10 +196,21 @@
       </div>
       <div id="product-grid" class="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4"></div>
       <div id="product-empty" class="hidden rounded-2xl border border-dashed border-line p-10 text-center text-sm text-muted">暂无商品，请确认已执行演示种子脚本。</div>
-      <div id="catalog-pagination" class="flex flex-col items-center gap-2 pt-1">
-        <p id="catalog-pagination-summary" class="text-xs text-muted">已展示 0 / 0 件</p>
-        <button id="catalog-load-more-btn" type="button" class="hidden inline-flex min-h-[40px] items-center justify-center rounded-full border border-brand bg-white px-6 py-2 text-sm font-semibold text-brand token-transition hover:bg-[#EEF2FF] disabled:cursor-not-allowed disabled:opacity-60">加载更多</button>
-        <p id="catalog-load-more-hint" class="hidden text-xs text-muted">已加载全部商品</p>
+      <div id="catalog-pagination" class="flex min-w-0 max-w-full flex-col items-center gap-3 pt-1">
+        <p id="catalog-pagination-summary" class="text-center text-xs text-muted" aria-live="polite">共 0 件商品</p>
+        <nav id="catalog-pager" role="navigation" aria-label="商品分页" class="hidden flex w-full min-w-0 max-w-full flex-wrap items-center justify-center gap-2 sm:flex-nowrap">
+          <button id="catalog-prev-btn" type="button" class="order-1 inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full border border-line bg-white px-3 py-1.5 text-xs font-semibold text-ink token-transition hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-line disabled:hover:text-ink">上一页</button>
+          <div id="catalog-page-numbers" class="order-3 flex w-full min-w-0 max-w-full flex-wrap items-center justify-center gap-1.5 sm:order-2 sm:w-auto"></div>
+          <button id="catalog-next-btn" type="button" class="order-2 inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full border border-line bg-white px-3 py-1.5 text-xs font-semibold text-ink token-transition hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-line disabled:hover:text-ink sm:order-3">下一页</button>
+        </nav>
+        <label id="catalog-page-size-wrap" class="hidden flex items-center justify-center gap-2 text-xs text-muted">
+          每页显示
+          <select id="catalog-page-size" class="min-h-[36px] rounded-lg border border-line bg-white px-2.5 py-1.5 text-base text-ink outline-none focus:border-brand sm:text-sm">
+            <option value="8" selected>8 件</option>
+            <option value="12">12 件</option>
+            <option value="16">16 件</option>
+          </select>
+        </label>
       </div>
 
     </section>
@@ -1027,6 +1038,7 @@
         ACCESSORIES: "桌面配件",
       };
       const CATALOG_PAGE_SIZE = 8;
+      const CATALOG_PAGE_SIZE_OPTIONS = [8, 12, 16];
       const PROFILE_TABS = ["orders", "coupons", "favorites", "history", "addresses", "account"];
       const ROLE_LABELS = { BUYER: "买家", MERCHANT: "商家", ADMIN: "管理员" };
       const COUPON_STATUS_LABELS = { UNUSED: "未使用", LOCKED: "使用中(锁定)", USED: "已使用", EXPIRED: "已过期" };
@@ -1040,7 +1052,6 @@
         catalogTotal: 0,
         catalogPage: 0,
         catalogPageSize: CATALOG_PAGE_SIZE,
-        catalogHasMore: false,
         catalogLoading: false,
         catalogRequestSeq: 0,
         catalogCategory: "",
@@ -1725,6 +1736,45 @@
         return "?" + params.toString();
       }
 
+      function catalogPageFromLocation() {
+        const raw = new URLSearchParams(window.location.search).get("page");
+        if (!raw || !/^[1-9][0-9]*$/.test(raw)) {
+          return null;
+        }
+        const page = Number(raw);
+        return Number.isSafeInteger(page) ? page : null;
+      }
+
+      function buildCatalogPageUrl(page) {
+        const url = new URL(window.location.href);
+        const normalizedPage = Math.max(1, Math.floor(Number(page) || 1));
+        if (normalizedPage > 1) {
+          url.searchParams.set("page", String(normalizedPage));
+        } else {
+          url.searchParams.delete("page");
+        }
+        return url.pathname + url.search + url.hash;
+      }
+
+      function syncCatalogPageUrl(page, options) {
+        if (state.view !== "buyer") {
+          return;
+        }
+        const opts = options || {};
+        const normalizedPage = Math.max(1, Math.floor(Number(page) || 1));
+        const nextUrl = buildCatalogPageUrl(normalizedPage);
+        const currentUrl = window.location.pathname + window.location.search + window.location.hash;
+        if (nextUrl === currentUrl) {
+          return;
+        }
+        const historyState = { catalogPage: normalizedPage > 1 ? normalizedPage : 0 };
+        if (opts.pushHistory === true) {
+          window.history.pushState(historyState, "", nextUrl);
+        } else {
+          window.history.replaceState(historyState, "", nextUrl);
+        }
+      }
+
       function renderCatalogCategories() {
         const counts = {};
         let allCount = 0;
@@ -1801,73 +1851,183 @@
         renderCatalogShopOptions();
       }
 
-      function renderCatalogLoadMore() {
-        const summary = byId("catalog-pagination-summary");
-        const button = byId("catalog-load-more-btn");
-        const hint = byId("catalog-load-more-hint");
-        if (!summary || !button || !hint) {
-          return;
+      function buildCatalogPageEntries(currentPage, totalPages) {
+        if (totalPages <= 7) {
+          const pages = [];
+          for (let page = 1; page <= totalPages; page += 1) {
+            pages.push(page);
+          }
+          return pages;
         }
-        const shown = (state.products || []).length;
-        const total = Math.max(0, Number(state.catalogTotal || 0));
-        summary.textContent = "已展示 " + shown + " / " + total + " 件";
-        button.classList.toggle("hidden", !state.catalogHasMore);
-        button.disabled = Boolean(state.catalogLoading);
-        button.textContent = state.catalogLoading ? "加载中…" : "加载更多";
-        hint.classList.toggle("hidden", state.catalogHasMore || total === 0);
-        hint.textContent = "已加载全部 " + total + " 件商品";
+        const entries = [1];
+        const windowStart = Math.max(2, currentPage - 1);
+        const windowEnd = Math.min(totalPages - 1, currentPage + 1);
+        if (windowStart > 2) {
+          entries.push("ellipsis");
+        }
+        for (let page = windowStart; page <= windowEnd; page += 1) {
+          entries.push(page);
+        }
+        if (windowEnd < totalPages - 1) {
+          entries.push("ellipsis");
+        }
+        entries.push(totalPages);
+        return entries;
       }
 
-      function loadProducts(reset) {
-        const shouldReset = reset !== false;
-        const targetPage = shouldReset ? 1 : Math.max(1, state.catalogPage + 1);
+      function renderCatalogPagination() {
+        const summary = byId("catalog-pagination-summary");
+        const pager = byId("catalog-pager");
+        const prev = byId("catalog-prev-btn");
+        const next = byId("catalog-next-btn");
+        const numbers = byId("catalog-page-numbers");
+        const sizeWrap = byId("catalog-page-size-wrap");
+        const sizeSelect = byId("catalog-page-size");
+        if (!summary || !pager || !prev || !next || !numbers) {
+          return;
+        }
+        const total = Math.max(0, Number(state.catalogTotal || 0));
+        const rawSize = Number(state.catalogPageSize || CATALOG_PAGE_SIZE);
+        const pageSize = CATALOG_PAGE_SIZE_OPTIONS.indexOf(rawSize) !== -1 ? rawSize : CATALOG_PAGE_SIZE;
+        if (sizeSelect) {
+          sizeSelect.value = String(pageSize);
+        }
+        clearNode(numbers);
+        if (total === 0) {
+          summary.textContent = "共 0 件商品";
+          pager.classList.add("hidden");
+          pager.setAttribute("aria-busy", "false");
+          if (sizeWrap) {
+            sizeWrap.classList.add("hidden");
+          }
+          prev.disabled = true;
+          next.disabled = true;
+          return;
+        }
+        const totalPages = Math.max(1, Math.ceil(total / pageSize));
+        const currentPage = Math.min(Math.max(1, Number(state.catalogPage) || 1), totalPages);
+        const loading = Boolean(state.catalogLoading);
+        summary.textContent = "第 " + currentPage + " / " + totalPages + " 页 · 共 " + total + " 件商品";
+        pager.classList.remove("hidden");
+        pager.setAttribute("aria-busy", loading ? "true" : "false");
+        if (sizeWrap) {
+          sizeWrap.classList.remove("hidden");
+        }
+        prev.disabled = loading || currentPage <= 1;
+        next.disabled = loading || currentPage >= totalPages;
+        buildCatalogPageEntries(currentPage, totalPages).forEach(function (entry) {
+          if (entry === "ellipsis") {
+            const gap = createEl("button", "inline-flex min-h-[36px] min-w-[24px] cursor-default items-center justify-center px-1 text-sm font-semibold text-muted", "…");
+            gap.type = "button";
+            gap.disabled = true;
+            gap.tabIndex = -1;
+            gap.setAttribute("aria-hidden", "true");
+            gap.dataset.catalogPageGap = "true";
+            numbers.appendChild(gap);
+            return;
+          }
+          const page = Number(entry);
+          const active = page === currentPage;
+          const button = createEl("button", "inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full border px-2 py-1 text-xs font-semibold token-transition " + (active ? "border-brand bg-brand text-white" : "border-line bg-white text-ink hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-60"), String(page));
+          button.type = "button";
+          button.dataset.catalogPage = String(page);
+          if (active) {
+            button.setAttribute("aria-current", "page");
+          }
+          button.setAttribute("aria-label", active ? "第 " + page + " 页，当前页" : "第 " + page + " 页");
+          button.disabled = loading || active;
+          button.addEventListener("click", function () {
+            goToCatalogPage(page);
+          });
+          numbers.appendChild(button);
+        });
+      }
+
+      function scrollToCatalogTop() {
+        const anchor = byId("catalog-browse") || byId("product-grid");
+        if (anchor && typeof anchor.scrollIntoView === "function") {
+          anchor.scrollIntoView({ behavior: "smooth", block: "start" });
+          return;
+        }
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+
+      function loadProducts(options) {
+        const opts = options || {};
+        const requestedSource = opts.page === undefined ? state.catalogPage : opts.page;
+        const requestedNumber = Number(requestedSource);
+        const targetPage = Number.isFinite(requestedNumber) ? Math.max(1, Math.floor(requestedNumber)) : 1;
+        const shouldScroll = opts.scroll === true;
+        const pushHistory = opts.pushHistory === true;
         state.catalogRequestSeq += 1;
         const requestSeq = state.catalogRequestSeq;
         state.catalogLoading = true;
-        renderCatalogLoadMore();
+        renderCatalogPagination();
         return api("/api/v1/catalog/products" + buildCatalogQuery(targetPage), { auth: false })
           .then(function (payload) {
             if (requestSeq !== state.catalogRequestSeq) {
               return;
             }
+            const total = Math.max(0, Number(payload && payload.total) || 0);
+            const responsePage = Math.max(1, Math.floor(Number(payload && payload.page) || targetPage));
+            const rawPageSize = Number(payload && payload.page_size);
+            const fallbackPageSize = Number(state.catalogPageSize || CATALOG_PAGE_SIZE);
+            const responsePageSize = CATALOG_PAGE_SIZE_OPTIONS.indexOf(rawPageSize) !== -1
+              ? rawPageSize
+              : (CATALOG_PAGE_SIZE_OPTIONS.indexOf(fallbackPageSize) !== -1 ? fallbackPageSize : CATALOG_PAGE_SIZE);
+            const lastPage = total > 0 ? Math.max(1, Math.ceil(total / responsePageSize)) : 1;
+            if (total > 0 && responsePage > lastPage) {
+              return loadProducts({ page: lastPage, scroll: shouldScroll, pushHistory: false });
+            }
             const items = payload && Array.isArray(payload.items) ? payload.items : [];
-            state.products = shouldReset ? items : (state.products || []).concat(items);
-            state.catalogTotal = Number(payload && payload.total) || 0;
-            state.catalogPage = Number(payload && payload.page) || targetPage;
-            state.catalogPageSize = Number(payload && payload.page_size) || CATALOG_PAGE_SIZE;
-            state.catalogHasMore = Boolean(payload && payload.has_more);
+            state.products = items;
+            state.catalogTotal = total;
+            state.catalogPage = total > 0 ? Math.min(responsePage, lastPage) : 1;
+            state.catalogPageSize = responsePageSize;
             state.catalogCategories = (payload && payload.categories) || [];
             state.catalogShops = (payload && payload.shops) || [];
             renderCatalogCategories();
             renderCatalogShopOptions();
             renderProducts();
+            syncCatalogPageUrl(state.catalogPage, { pushHistory: pushHistory && state.catalogPage === responsePage });
+            if (shouldScroll && state.view === "buyer") {
+              scrollToCatalogTop();
+            }
           })
           .catch(function (error) {
             if (requestSeq !== state.catalogRequestSeq) {
               return;
             }
-            if (shouldReset) {
+            if (targetPage === 1) {
               state.products = [];
               state.catalogTotal = 0;
               state.catalogPage = 0;
-              state.catalogHasMore = false;
               renderProducts();
+              syncCatalogPageUrl(1, { pushHistory: false });
             }
             showToast("商品加载失败：" + (error && error.message ? error.message : "网络异常"), "error");
           })
           .then(function () {
             if (requestSeq === state.catalogRequestSeq) {
               state.catalogLoading = false;
-              renderCatalogLoadMore();
+              renderCatalogPagination();
             }
           });
       }
 
-      function loadMoreCatalog() {
-        if (state.catalogLoading || !state.catalogHasMore) {
+      function goToCatalogPage(page) {
+        if (state.catalogLoading) {
           return Promise.resolve();
         }
-        return loadProducts(false);
+        const total = Math.max(0, Number(state.catalogTotal || 0));
+        const rawSize = Number(state.catalogPageSize || CATALOG_PAGE_SIZE);
+        const pageSize = CATALOG_PAGE_SIZE_OPTIONS.indexOf(rawSize) !== -1 ? rawSize : CATALOG_PAGE_SIZE;
+        const totalPages = total > 0 ? Math.max(1, Math.ceil(total / pageSize)) : 1;
+        const targetPage = Math.max(1, Math.floor(Number(page) || 1));
+        if (targetPage === state.catalogPage || targetPage > totalPages) {
+          return Promise.resolve();
+        }
+        return loadProducts({ page: targetPage, scroll: true, pushHistory: true });
       }
 
       function readCatalogPriceInput(inputId, label) {
@@ -1898,7 +2058,7 @@
         }
         state.catalogMinPrice = minPrice.value;
         state.catalogMaxPrice = maxPrice.value;
-        loadProducts(true);
+        loadProducts({ page: 1 });
       }
 
       function resetCatalogFilters() {
@@ -1913,7 +2073,7 @@
         byId("catalog-max-price").value = "";
         renderCatalogControls();
         syncSearchKeywordUi();
-        loadProducts(true);
+        loadProducts({ page: 1 });
       }
 
       function syncSearchKeywordUi() {
@@ -1933,7 +2093,7 @@
       function applySearchKeyword(rawKeyword) {
         state.searchKeyword = String(rawKeyword || "").trim();
         syncSearchKeywordUi();
-        loadProducts();
+        loadProducts({ page: 1 });
       }
 
       function readSearchHistory() {
@@ -3114,7 +3274,9 @@
 
       function refreshAll() {
         renderAuthState();
-        const tasks = [loadProducts(), loadPublicConfig()];
+        const hasDedicatedRoute = Boolean(profileTabFromLocation() || cashierOrderIdFromLocation() || productIdFromLocation());
+        const targetCatalogPage = state.view === "buyer" && !hasDedicatedRoute ? (catalogPageFromLocation() || 1) : 1;
+        const tasks = [loadProducts({ page: targetCatalogPage }), loadPublicConfig()];
         if (isBuyer()) {
           tasks.push(loadCart(), loadAddresses(), loadOrders(), loadFavoriteCollection());
         } else {
@@ -3256,7 +3418,7 @@
           card.appendChild(body);
           grid.appendChild(card);
         });
-        renderCatalogLoadMore();
+        renderCatalogPagination();
       }
 
       function productIdFromLocation() {
@@ -3273,6 +3435,7 @@
           url.searchParams.set("product_id", String(productId));
           url.searchParams.delete("cashier_order_id");
           url.searchParams.delete("profile_tab");
+          url.searchParams.delete("page");
         } else {
           url.searchParams.delete("product_id");
           url.searchParams.delete("profile_tab");
@@ -3302,6 +3465,7 @@
           url.searchParams.set("cashier_order_id", String(orderId));
           url.searchParams.delete("product_id");
           url.searchParams.delete("profile_tab");
+          url.searchParams.delete("page");
         } else {
           url.searchParams.delete("cashier_order_id");
           url.searchParams.delete("profile_tab");
@@ -3327,6 +3491,7 @@
         url.searchParams.set("profile_tab", PROFILE_TABS.indexOf(tab) !== -1 ? tab : "orders");
         url.searchParams.delete("product_id");
         url.searchParams.delete("cashier_order_id");
+        url.searchParams.delete("page");
         return url.pathname + url.search + url.hash;
       }
 
@@ -3422,6 +3587,8 @@
             "",
             buildProductDetailUrl(product.id)
           );
+        } else {
+          replaceProductDetailUrl(product.id);
         }
         reportBrowseHistory(product.id);
         window.scrollTo(0, 0);
@@ -3970,6 +4137,8 @@
         switchView("cashier");
         if (opts.pushHistory !== false) {
           window.history.pushState({ cashierOrderId: nextId }, "", buildCashierUrl(nextId));
+        } else {
+          replaceCashierUrl(nextId);
         }
         renderCashier();
         window.scrollTo(0, 0);
@@ -5798,10 +5967,14 @@
       }
 
       function switchView(view) {
+        const previousView = state.view;
         const target = canAccessView(view) ? view : "buyer";
-        const leavingProductDetail = state.view === "product-detail" && target !== "product-detail";
-        const leavingCashier = state.view === "cashier" && target !== "cashier";
-        const leavingProfile = state.view === "profile" && target !== "profile";
+        const leavingProductDetail = previousView === "product-detail" && target !== "product-detail";
+        const leavingCashier = previousView === "cashier" && target !== "cashier";
+        const leavingProfile = previousView === "profile" && target !== "profile";
+        if (previousView === "buyer" && (target === "merchant" || target === "ops")) {
+          syncCatalogPageUrl(1, { pushHistory: false });
+        }
         state.view = target;
         document.querySelectorAll("[data-view-panel]").forEach(function (panel) {
           panel.classList.toggle("hidden", panel.dataset.viewPanel !== target);
@@ -5843,6 +6016,9 @@
           loadMerchantProducts();
           loadMerchantRefunds();
           loadMerchantOrders();
+        }
+        if (target === "buyer" && previousView !== "buyer") {
+          syncCatalogPageUrl(Math.max(1, Number(state.catalogPage) || 1), { pushHistory: false });
         }
         renderMobileNav();
         syncMobileDetailBarVisibility();
@@ -5945,14 +6121,14 @@
             }
             state.catalogCategory = nextCategory;
             renderCatalogCategories();
-            loadProducts(true);
+            loadProducts({ page: 1 });
           });
         });
         document.querySelectorAll("[data-catalog-sort]").forEach(function (button) {
           button.addEventListener("click", function () {
             state.catalogSort = button.dataset.catalogSort || "comprehensive";
             renderCatalogSortState();
-            loadProducts(true);
+            loadProducts({ page: 1 });
           });
         });
         byId("catalog-price-form").addEventListener("submit", function (event) {
@@ -5962,15 +6138,30 @@
         byId("catalog-in-stock-toggle").addEventListener("click", function () {
           state.catalogInStockOnly = !state.catalogInStockOnly;
           renderCatalogStockToggle();
-          loadProducts(true);
+          loadProducts({ page: 1 });
         });
         byId("catalog-shop-filter").addEventListener("change", function (event) {
           state.catalogShopNumber = String(event.target.value || "");
-          loadProducts(true);
+          loadProducts({ page: 1 });
         });
         byId("catalog-reset-btn").addEventListener("click", resetCatalogFilters);
-        byId("catalog-load-more-btn").addEventListener("click", function () {
-          loadMoreCatalog();
+        byId("catalog-prev-btn").addEventListener("click", function () {
+          goToCatalogPage(Math.max(1, Number(state.catalogPage || 1) - 1));
+        });
+        byId("catalog-next-btn").addEventListener("click", function () {
+          goToCatalogPage(Math.max(1, Number(state.catalogPage || 1) + 1));
+        });
+        byId("catalog-page-size").addEventListener("change", function (event) {
+          const nextSize = Number(event.target.value);
+          if (CATALOG_PAGE_SIZE_OPTIONS.indexOf(nextSize) === -1) {
+            event.target.value = String(state.catalogPageSize || CATALOG_PAGE_SIZE);
+            return;
+          }
+          if (nextSize === state.catalogPageSize) {
+            return;
+          }
+          state.catalogPageSize = nextSize;
+          loadProducts({ page: 1 });
         });
         byId("mobile-search-trigger").addEventListener("click", openMobileSearch);
         byId("mobile-search-back").addEventListener("click", closeMobileSearch);
@@ -6058,8 +6249,15 @@
             loadProductDetail(productId);
             return;
           }
-          if (state.view === "product-detail" || state.view === "cashier" || state.view === "profile") {
+          const targetPage = catalogPageFromLocation() || 1;
+          const previousPage = Math.max(1, Number(state.catalogPage) || 1);
+          const wasBuyer = state.view === "buyer";
+          state.catalogPage = targetPage;
+          if (!wasBuyer) {
             switchView("buyer");
+          }
+          if (!wasBuyer || targetPage !== previousPage) {
+            loadProducts({ page: targetPage });
           }
         });
         byId("cart-toggle-btn").addEventListener("click", async function () {
@@ -6239,7 +6437,7 @@
         bindEvents();
         renderProductImagePreview();
         renderCatalogControls();
-        renderCatalogLoadMore();
+        renderCatalogPagination();
         renderAuthState();
         renderMerchantOrderFilters();
         renderCouponCenterLink();

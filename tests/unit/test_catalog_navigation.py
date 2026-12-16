@@ -965,8 +965,16 @@ def test_catalog_web_markup_and_script_hygiene() -> None:
         'id="catalog-in-stock-toggle"',
         'id="catalog-shop-filter"',
         'id="catalog-reset-btn"',
-        'id="catalog-load-more-btn"',
         'id="catalog-pagination-summary"',
+        'id="catalog-pager"',
+        'role="navigation" aria-label="商品分页"',
+        'id="catalog-prev-btn"',
+        'id="catalog-page-numbers"',
+        'id="catalog-next-btn"',
+        'id="catalog-page-size"',
+        '<option value="8" selected>8 件</option>',
+        '<option value="12">12 件</option>',
+        '<option value="16">16 件</option>',
         'id="product-detail-spec-category"',
         'id="product-detail-spec-sales"',
         'id="product-category"',
@@ -983,5 +991,17 @@ def test_catalog_web_markup_and_script_hygiene() -> None:
         "仅看有货",
         "重置筛选",
         "已售 ",
+        "state.products = items;",
+        "const CATALOG_PAGE_SIZE_OPTIONS = [8, 12, 16];",
+        "function buildCatalogPageEntries(currentPage, totalPages) {",
+        "if (totalPages <= 7) {",
+        'entries.push("ellipsis");',
+        'button.setAttribute("aria-current", "page");',
+        'anchor.scrollIntoView({ behavior: "smooth", block: "start" });',
+        'url.searchParams.set("page", String(normalizedPage));',
+        'url.searchParams.delete("page");',
     ):
         assert marker in html
+    assert 'id="catalog-load-more-btn"' not in html
+    assert "loadMoreCatalog" not in html
+    assert "renderCatalogLoadMore" not in html
