@@ -251,6 +251,52 @@ async def test_merchant_products_route_includes_inactive_own_products(
         assert forbidden.status_code == 403
 
 
+async def test_public_product_detail_returns_active_and_404_for_inactive_or_missing(
+    session_factory: async_sessionmaker[AsyncSession],
+    sqlite_engine: AsyncEngine,
+    test_settings: Settings,
+) -> None:
+    async with session_factory() as session:
+        active = Product(
+            shop_number=10001,
+            title="详情页商品",
+            description="可用于详情页展示",
+            price=Decimal("39.90"),
+            stock=7,
+            status=1,
+        )
+        inactive = Product(
+            shop_number=10001,
+            title="已下架商品",
+            description="",
+            price=Decimal("19.90"),
+            stock=0,
+            status=0,
+        )
+        session.add_all([active, inactive])
+        await session.flush()
+        active_id = active.id
+        inactive_id = inactive.id
+        await session.commit()
+
+    app = _build_app(session_factory, sqlite_engine, test_settings)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        active_response = await client.get(f"/api/v1/products/{active_id}")
+        assert active_response.status_code == 200
+        body = active_response.json()
+        assert body["id"] == str(active_id)
+        assert body["shop_number"] == "10001"
+        assert body["title"] == "详情页商品"
+        assert body["description"] == "可用于详情页展示"
+        assert body["stock"] == 7
+        assert body["status"] == 1
+
+        for product_id in (inactive_id, 999_999):
+            missing_response = await client.get(f"/api/v1/products/{product_id}")
+            assert missing_response.status_code == 404
+
+
 async def test_ops_status_reports_health_and_degradation_counters(
     session_factory: async_sessionmaker[AsyncSession],
     sqlite_engine: AsyncEngine,

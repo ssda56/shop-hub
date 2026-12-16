@@ -68,6 +68,14 @@ def test_web_index_has_mobile_search_and_guards_guest_coupon_access() -> None:
     assert "请使用买家账号领券" in html
 
 
+def test_web_index_has_product_detail_and_product_chat_hooks() -> None:
+    html = (REPO_ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    assert "innerHTML" not in html
+    assert "view-product-detail" in html
+    assert "mobile-detail-bar" in html
+    assert "buyer-chat-product-wrap" in html
+
+
 def test_coupon_public_url_validation_and_normalization() -> None:
     https = Settings(coupon_public_url="  https://coupon.thejobpolicy.dev/  ")
     assert https.coupon_public_url == "https://coupon.thejobpolicy.dev"

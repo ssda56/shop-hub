@@ -160,6 +160,18 @@ async def list_products(
     )
 
 
+@router.get("/products/{product_id}", response_model=ProductResponse)
+async def get_product(
+    product_id: PositivePathId,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> ProductResponse:
+    try:
+        return await request.app.state.catalog_service.get_product(session, int(product_id))
+    except ResourceNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @router.post("/merchant/products", response_model=ProductResponse, status_code=201)
 async def merchant_create_product(
     req: ProductCreateRequest,

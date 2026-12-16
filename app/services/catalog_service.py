@@ -208,6 +208,15 @@ class CatalogService:
         products = (await session.scalars(stmt.order_by(Product.id.desc()))).all()
         return [_product_response(product) for product in products]
 
+    async def get_product(self, session: AsyncSession, product_id: int) -> ProductResponse:
+        """Return one active product by ID, or raise when it is missing or inactive."""
+        product = await session.scalar(
+            select(Product).where(Product.id == product_id, Product.status == 1)
+        )
+        if product is None:
+            raise ResourceNotFoundError("product not found or inactive")
+        return _product_response(product)
+
     async def list_merchant_products(
         self, session: AsyncSession, *, shop_number: int
     ) -> list[ProductResponse]:

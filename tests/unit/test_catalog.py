@@ -98,6 +98,29 @@ async def test_list_products_filters_active_shop_and_keyword(db_session: AsyncSe
     assert [item.title for item in both] == ["机械鼠标"]
 
 
+async def test_get_product_returns_active_and_rejects_inactive_or_missing(
+    db_session: AsyncSession,
+) -> None:
+    service = CatalogService()
+    active = await service.create_product(
+        db_session, shop_number=10001, req=_product_req("上架键盘", "199.00", 4)
+    )
+    inactive = await service.create_product(
+        db_session, shop_number=10001, req=_product_req("下架键盘", "99.00", 1, status=0)
+    )
+
+    fetched = await service.get_product(db_session, int(active.id))
+    assert fetched.id == active.id
+    assert fetched.title == "上架键盘"
+    assert fetched.status == 1
+    assert fetched.stock == 4
+
+    with pytest.raises(ResourceNotFoundError):
+        await service.get_product(db_session, int(inactive.id))
+    with pytest.raises(ResourceNotFoundError):
+        await service.get_product(db_session, 999_999)
+
+
 async def test_cart_upsert_update_list_and_remove(db_session: AsyncSession) -> None:
     service = CatalogService()
     product = await service.create_product(
