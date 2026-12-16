@@ -2402,7 +2402,12 @@
         header.appendChild(createEl("span", "shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold " + (statusStyles[coupon.status] || statusStyles.USED), COUPON_STATUS_LABELS[coupon.status] || coupon.status));
         card.appendChild(header);
         const face = createEl("div", "flex flex-wrap items-baseline gap-x-3 gap-y-1");
-        face.appendChild(createEl("span", "text-2xl font-bold text-deal", money(coupon.discount_amount)));
+        const discountRate = Number(coupon.discount_rate);
+        const isPercentCoupon = (Number(coupon.coupon_type) === 3 || coupon.coupon_type === "PERCENT_DISCOUNT") && Number.isFinite(discountRate) && discountRate > 0 && discountRate < 1;
+        const faceValueText = isPercentCoupon
+          ? (discountRate * 10).toFixed(1).replace(/\.0$/, "") + " 折"
+          : money(coupon.discount_amount);
+        face.appendChild(createEl("span", "text-2xl font-bold text-deal", faceValueText));
         const threshold = Number(coupon.threshold_amount || 0);
         face.appendChild(createEl("span", "text-xs text-muted", threshold > 0 ? "门槛：满 " + money(threshold) + " 可用" : "门槛：无门槛"));
         card.appendChild(face);
