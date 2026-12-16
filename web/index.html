@@ -1152,7 +1152,7 @@
           card.appendChild(cover);
           const body = createEl("div", "flex flex-1 flex-col p-2.5 sm:p-4");
           body.appendChild(createEl("h3", "line-clamp-2 min-h-[34px] text-xs font-medium leading-[1.43] text-ink sm:min-h-[43px] sm:text-[15px]", product.title));
-          const priceRow = createEl("div", "mt-2 flex items-baseline gap-2");
+          const priceRow = createEl("div", "mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5");
           priceRow.appendChild(createEl("span", "text-base font-bold text-ink sm:text-xl", money(product.price)));
           priceRow.appendChild(createEl("span", "text-xs text-muted", "券后试算更省"));
           body.appendChild(priceRow);
