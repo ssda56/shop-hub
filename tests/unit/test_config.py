@@ -117,3 +117,42 @@ def test_redis_and_chat_settings_validation() -> None:
         Settings(chat_ws_ticket_ttl_seconds=0)
     with pytest.raises(ValueError, match="positive"):
         Settings(chat_max_message_length=0)
+
+
+def test_web_index_has_order_fulfillment_and_merchant_shipping_hooks() -> None:
+    html = (REPO_ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    assert "innerHTML" not in html
+    for marker in (
+        "merchant-orders-module",
+        "merchant-order-filters",
+        "merchant-order-list",
+        "merchant-orders-refresh",
+        "merchant-ship-form",
+        "merchant-ship-carrier",
+        "merchant-ship-tracking",
+        "merchant-carrier-options",
+        "image_url_snapshot",
+        "shipping_snapshot",
+        "h-12 w-12 object-contain rounded-lg bg-surface",
+        "待付款",
+        "待发货",
+        "待收货",
+        "已完成",
+        "售后中",
+        "已退款",
+        "已取消",
+        "已关闭",
+        "未发货可取消",
+        "确认收货",
+        "物流公司：",
+        "运单号：",
+        "发货时间：",
+        "顺丰速运",
+        "中通快递",
+        "京东物流",
+        "/api/v1/merchant/orders",
+        "/confirm-receipt",
+        "/ship",
+        "loadMerchantOrders",
+    ):
+        assert marker in html

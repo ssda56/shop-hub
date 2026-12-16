@@ -469,3 +469,349 @@ async def test_public_config_and_admin_only_ops_routes(
                 method, path, headers={"Authorization": f"Bearer {admin_token}"}
             )
             assert allowed.status_code == 200, path
+
+
+async def test_buyer_order_detail_and_confirm_receipt_routes(
+    session_factory: async_sessionmaker[AsyncSession],
+    sqlite_engine: AsyncEngine,
+    test_settings: Settings,
+) -> None:
+    now = now_mysql_naive()
+    snapshot_image = "/uploads/products/" + "a" * 32 + ".png"
+    async with session_factory() as session:
+        buyer = User(username="order_route_buyer", password_hash="x", role="BUYER")
+        other_buyer = User(username="order_route_other", password_hash="x", role="BUYER")
+        session.add_all([buyer, other_buyer])
+        await session.flush()
+        order = Order(
+            id=700001,
+            user_id=buyer.id,
+            shop_number=10001,
+            idempotency_key="route-order-detail-001",
+            status="SHIPPED",
+            original_amount=Decimal("79.80"),
+            discount_amount=Decimal("0.00"),
+            payable_amount=Decimal("79.80"),
+            shipping_snapshot={"receiver_name": "张三"},
+            expires_at=now + timedelta(minutes=15),
+            paid_at=now,
+            shipping_carrier="顺丰速运",
+            tracking_no="SF123456789",
+            shipped_at=now,
+        )
+        session.add(order)
+        await session.flush()
+        session.add(
+            OrderItem(
+                order_id=order.id,
+                product_id=1,
+                image_url_snapshot=snapshot_image,
+                title_snapshot="快照商品",
+                unit_price_snapshot=Decimal("39.90"),
+                quantity=2,
+                subtotal=Decimal("79.80"),
+            )
+        )
+        await session.commit()
+        buyer_id = buyer.id
+        other_buyer_id = other_buyer.id
+    app = _build_app(session_factory, sqlite_engine, test_settings)
+    buyer_token = create_access_token(
+        user_id=buyer_id,
+        username="order_route_buyer",
+        role=UserRole.BUYER,
+        shop_number=None,
+        settings=test_settings,
+    )
+    other_token = create_access_token(
+        user_id=other_buyer_id,
+        username="order_route_other",
+        role=UserRole.BUYER,
+        shop_number=None,
+        settings=test_settings,
+    )
+    buyer_headers = {"Authorization": f"Bearer {buyer_token}"}
+    other_headers = {"Authorization": f"Bearer {other_token}"}
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        detail_response = await client.get("/api/v1/orders/700001", headers=buyer_headers)
+        assert detail_response.status_code == 200
+        detail = detail_response.json()
+        assert detail["order_id"] == "700001"
+        assert detail["status"] == "SHIPPED"
+        assert detail["shipping_carrier"] == "顺丰速运"
+        assert detail["tracking_no"] == "SF123456789"
+        assert detail["shipped_at"] is not None
+        assert detail["completed_at"] is None
+        assert detail["created_at"] is not None
+        assert detail["shipping_snapshot"]["receiver_name"] == "张三"
+        assert detail["items"][0]["image_url_snapshot"] == snapshot_image
+        assert detail["items"][0]["title_snapshot"] == "快照商品"
+        assert (await client.get("/api/v1/orders/700001", headers=other_headers)).status_code == 404
+        assert (
+            await client.get("/api/v1/orders/999999999", headers=buyer_headers)
+        ).status_code == 404
+        assert (await client.get("/api/v1/orders/700001")).status_code == 401
+        other_confirm = await client.post(
+            "/api/v1/orders/700001/confirm-receipt", headers=other_headers
+        )
+        assert other_confirm.status_code == 409
+        confirm = await client.post("/api/v1/orders/700001/confirm-receipt", headers=buyer_headers)
+        assert confirm.status_code == 200
+        completed = confirm.json()
+        assert completed["status"] == "COMPLETED"
+        assert completed["completed_at"] is not None
+        assert completed["shipped_at"] is not None
+        assert completed["shipping_carrier"] == "顺丰速运"
+        assert completed["tracking_no"] == "SF123456789"
+        repeat = await client.post("/api/v1/orders/700001/confirm-receipt", headers=buyer_headers)
+        assert repeat.status_code == 409
+
+
+async def test_merchant_order_listing_filters_isolation_and_shipping_routes(
+    session_factory: async_sessionmaker[AsyncSession],
+    sqlite_engine: AsyncEngine,
+    test_settings: Settings,
+) -> None:
+    now = now_mysql_naive()
+    snapshot_image = "/uploads/products/" + "c" * 32 + ".png"
+    shipping_snapshot = {
+        "address_id": "1",
+        "receiver_name": "李四",
+        "phone": "13900001234",
+        "province": "山东省",
+        "city": "青岛市",
+        "detail": "香港中路 88 号",
+    }
+    async with session_factory() as session:
+        buyer = User(username="merchant_route_buyer", password_hash="x", role="BUYER")
+        session.add(buyer)
+        await session.flush()
+        paid_order = Order(
+            id=710001,
+            user_id=buyer.id,
+            shop_number=10001,
+            idempotency_key="route-merchant-order-001",
+            status="PAID",
+            original_amount=Decimal("49.90"),
+            discount_amount=Decimal("0.00"),
+            payable_amount=Decimal("49.90"),
+            shipping_snapshot=shipping_snapshot,
+            expires_at=now + timedelta(minutes=15),
+            paid_at=now,
+        )
+        created_order = Order(
+            id=710002,
+            user_id=buyer.id,
+            shop_number=10001,
+            idempotency_key="route-merchant-order-002",
+            status="CREATED",
+            original_amount=Decimal("19.90"),
+            discount_amount=Decimal("0.00"),
+            payable_amount=Decimal("19.90"),
+            shipping_snapshot=shipping_snapshot,
+            expires_at=now + timedelta(minutes=15),
+        )
+        completed_order = Order(
+            id=710003,
+            user_id=buyer.id,
+            shop_number=10001,
+            idempotency_key="route-merchant-order-003",
+            status="COMPLETED",
+            original_amount=Decimal("89.00"),
+            discount_amount=Decimal("0.00"),
+            payable_amount=Decimal("89.00"),
+            shipping_snapshot=shipping_snapshot,
+            expires_at=now + timedelta(minutes=15),
+            paid_at=now,
+            shipping_carrier="京东物流",
+            tracking_no="JD000111222",
+            shipped_at=now,
+            completed_at=now,
+        )
+        other_order = Order(
+            id=710004,
+            user_id=buyer.id,
+            shop_number=20002,
+            idempotency_key="route-merchant-order-004",
+            status="PAID",
+            original_amount=Decimal("66.00"),
+            discount_amount=Decimal("0.00"),
+            payable_amount=Decimal("66.00"),
+            shipping_snapshot=shipping_snapshot,
+            expires_at=now + timedelta(minutes=15),
+            paid_at=now,
+        )
+        session.add_all([paid_order, created_order, completed_order, other_order])
+        await session.flush()
+        session.add_all(
+            [
+                OrderItem(
+                    order_id=paid_order.id,
+                    product_id=11,
+                    image_url_snapshot=snapshot_image,
+                    title_snapshot="待发货快照",
+                    unit_price_snapshot=Decimal("49.90"),
+                    quantity=1,
+                    subtotal=Decimal("49.90"),
+                ),
+                OrderItem(
+                    order_id=created_order.id,
+                    product_id=12,
+                    title_snapshot="待付款快照",
+                    unit_price_snapshot=Decimal("19.90"),
+                    quantity=1,
+                    subtotal=Decimal("19.90"),
+                ),
+                OrderItem(
+                    order_id=completed_order.id,
+                    product_id=13,
+                    title_snapshot="已完成快照",
+                    unit_price_snapshot=Decimal("89.00"),
+                    quantity=1,
+                    subtotal=Decimal("89.00"),
+                ),
+                OrderItem(
+                    order_id=other_order.id,
+                    product_id=14,
+                    title_snapshot="他店快照",
+                    unit_price_snapshot=Decimal("66.00"),
+                    quantity=1,
+                    subtotal=Decimal("66.00"),
+                ),
+            ]
+        )
+        await session.commit()
+        buyer_id = buyer.id
+    app = _build_app(session_factory, sqlite_engine, test_settings)
+    merchant_token = create_access_token(
+        user_id=9001,
+        username="orders_route_merchant",
+        role=UserRole.MERCHANT,
+        shop_number=10001,
+        settings=test_settings,
+    )
+    other_merchant_token = create_access_token(
+        user_id=9002,
+        username="orders_route_other_merchant",
+        role=UserRole.MERCHANT,
+        shop_number=20002,
+        settings=test_settings,
+    )
+    buyer_token = create_access_token(
+        user_id=buyer_id,
+        username="merchant_route_buyer",
+        role=UserRole.BUYER,
+        shop_number=None,
+        settings=test_settings,
+    )
+    merchant_headers = {"Authorization": f"Bearer {merchant_token}"}
+    other_merchant_headers = {"Authorization": f"Bearer {other_merchant_token}"}
+    buyer_headers = {"Authorization": f"Bearer {buyer_token}"}
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        assert (await client.get("/api/v1/merchant/orders")).status_code == 401
+        assert (
+            await client.get("/api/v1/merchant/orders", headers=buyer_headers)
+        ).status_code == 403
+        listing = await client.get("/api/v1/merchant/orders", headers=merchant_headers)
+        assert listing.status_code == 200
+        all_own = listing.json()
+        assert [order["order_id"] for order in all_own] == [
+            "710003",
+            "710002",
+            "710001",
+        ]
+        assert all(order["shop_number"] == "10001" for order in all_own)
+        assert all(len(order["items"]) == 1 for order in all_own)
+        completed = next(order for order in all_own if order["order_id"] == "710003")
+        assert completed["shipping_carrier"] == "京东物流"
+        assert completed["tracking_no"] == "JD000111222"
+        assert completed["completed_at"] is not None
+        paid_order = next(order for order in all_own if order["order_id"] == "710001")
+        assert paid_order["items"][0]["image_url_snapshot"] == snapshot_image
+        assert paid_order["shipping_snapshot"]["detail"] == "香港中路 88 号"
+        paid_list = await client.get(
+            "/api/v1/merchant/orders?status=PAID", headers=merchant_headers
+        )
+        assert [order["order_id"] for order in paid_list.json()] == ["710001"]
+        completed_list = await client.get(
+            "/api/v1/merchant/orders?status=COMPLETED", headers=merchant_headers
+        )
+        assert [order["order_id"] for order in completed_list.json()] == ["710003"]
+        shipped_list = await client.get(
+            "/api/v1/merchant/orders?status=SHIPPED", headers=merchant_headers
+        )
+        assert shipped_list.json() == []
+        limited = await client.get("/api/v1/merchant/orders?limit=1", headers=merchant_headers)
+        assert [order["order_id"] for order in limited.json()] == ["710003"]
+        for invalid_limit in (0, 201):
+            invalid = await client.get(
+                f"/api/v1/merchant/orders?limit={invalid_limit}",
+                headers=merchant_headers,
+            )
+            assert invalid.status_code == 422
+        other_list = await client.get("/api/v1/merchant/orders", headers=other_merchant_headers)
+        assert [order["order_id"] for order in other_list.json()] == ["710004"]
+        assert other_list.json()[0]["items"][0]["title_snapshot"] == "他店快照"
+        for payload in (
+            {"shipping_carrier": "   ", "tracking_no": "SF123456789"},
+            {"shipping_carrier": "顺丰速运", "tracking_no": " ab "},
+            {"shipping_carrier": "顺丰速运", "tracking_no": "   "},
+        ):
+            invalid_ship = await client.post(
+                "/api/v1/merchant/orders/710001/ship",
+                headers=merchant_headers,
+                json=payload,
+            )
+            assert invalid_ship.status_code == 422
+        cross_shop_ship = await client.post(
+            "/api/v1/merchant/orders/710001/ship",
+            headers=other_merchant_headers,
+            json={"shipping_carrier": "顺丰速运", "tracking_no": "SF123456789"},
+        )
+        assert cross_shop_ship.status_code == 409
+        created_ship = await client.post(
+            "/api/v1/merchant/orders/710002/ship",
+            headers=merchant_headers,
+            json={"shipping_carrier": "顺丰速运", "tracking_no": "SF123456789"},
+        )
+        assert created_ship.status_code == 409
+        completed_ship = await client.post(
+            "/api/v1/merchant/orders/710003/ship",
+            headers=merchant_headers,
+            json={"shipping_carrier": "顺丰速运", "tracking_no": "SF123456789"},
+        )
+        assert completed_ship.status_code == 409
+        still_paid = await client.get(
+            "/api/v1/merchant/orders?status=PAID", headers=merchant_headers
+        )
+        assert [order["order_id"] for order in still_paid.json()] == ["710001"]
+        ship = await client.post(
+            "/api/v1/merchant/orders/710001/ship",
+            headers=merchant_headers,
+            json={"shipping_carrier": " 顺丰速运 ", "tracking_no": " SF123456789 "},
+        )
+        assert ship.status_code == 200
+        shipped = ship.json()
+        assert shipped["status"] == "SHIPPED"
+        assert shipped["shipping_carrier"] == "顺丰速运"
+        assert shipped["tracking_no"] == "SF123456789"
+        assert shipped["shipped_at"] is not None
+        assert shipped["completed_at"] is None
+        assert shipped["items"][0]["title_snapshot"] == "待发货快照"
+        assert shipped["items"][0]["image_url_snapshot"] == snapshot_image
+        repeat_ship = await client.post(
+            "/api/v1/merchant/orders/710001/ship",
+            headers=merchant_headers,
+            json={"shipping_carrier": "中通快递", "tracking_no": "ZT123456789"},
+        )
+        assert repeat_ship.status_code == 409
+        shipped_after = await client.get(
+            "/api/v1/merchant/orders?status=SHIPPED", headers=merchant_headers
+        )
+        assert [order["order_id"] for order in shipped_after.json()] == ["710001"]
+        paid_after = await client.get(
+            "/api/v1/merchant/orders?status=PAID", headers=merchant_headers
+        )
+        assert paid_after.json() == []

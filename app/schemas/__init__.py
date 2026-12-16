@@ -4,7 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.core.security import UserRole
 
@@ -142,6 +142,7 @@ class OrderCreateRequest(BaseModel):
 
 class OrderItemResponse(BaseModel):
     product_id: str
+    image_url_snapshot: str | None = None
     title_snapshot: str
     unit_price_snapshot: Decimal
     quantity: int
@@ -162,7 +163,24 @@ class OrderResponse(BaseModel):
     expires_at: datetime
     paid_at: datetime | None = None
     closed_at: datetime | None = None
+    shipping_carrier: str | None = None
+    tracking_no: str | None = None
+    shipped_at: datetime | None = None
+    completed_at: datetime | None = None
+    created_at: datetime
     items: list[OrderItemResponse] = Field(default_factory=list)
+
+
+class OrderShipRequest(BaseModel):
+    shipping_carrier: str = Field(..., min_length=1, max_length=64)
+    tracking_no: str = Field(..., min_length=3, max_length=64)
+
+    @field_validator("shipping_carrier", "tracking_no", mode="before")
+    @classmethod
+    def strip_logistics_fields(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip()
+        return value
 
 
 class RefundCreateRequest(BaseModel):

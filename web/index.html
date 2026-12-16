@@ -294,6 +294,33 @@
           <div id="merchant-refund-list" class="mt-4 space-y-3"></div>
           <div id="merchant-refund-empty" class="mt-4 rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">暂无待审退款申请。</div>
         </div>
+        <div id="merchant-orders-module" class="rounded-2xl border border-line bg-white p-5 soft-shadow">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-lg font-bold text-ink">订单管理与发货</h2>
+              <p class="mt-0.5 text-xs text-muted">查看本店订单与商品快照，为待发货订单登记物流信息</p>
+            </div>
+            <button id="merchant-orders-refresh" type="button" class="rounded-full border border-line px-4 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand">刷新</button>
+          </div>
+          <div id="merchant-order-filters" class="scrollbar-thin mt-4 flex gap-2 overflow-x-auto pb-1" role="group" aria-label="订单状态筛选">
+            <button type="button" data-merchant-order-status="" aria-pressed="true" class="shrink-0 rounded-full border border-brand bg-brand px-3 py-1.5 text-xs font-medium text-white token-transition">全部</button>
+            <button type="button" data-merchant-order-status="CREATED" aria-pressed="false" class="shrink-0 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand">待付款</button>
+            <button type="button" data-merchant-order-status="PAID" aria-pressed="false" class="shrink-0 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand">待发货</button>
+            <button type="button" data-merchant-order-status="SHIPPED" aria-pressed="false" class="shrink-0 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand">待收货</button>
+            <button type="button" data-merchant-order-status="COMPLETED" aria-pressed="false" class="shrink-0 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand">已完成</button>
+            <button type="button" data-merchant-order-status="REFUND_REQUESTED" aria-pressed="false" class="shrink-0 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand">售后中</button>
+            <button type="button" data-merchant-order-status="REFUNDED" aria-pressed="false" class="shrink-0 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand">已退款</button>
+            <button type="button" data-merchant-order-status="CANCELLED" aria-pressed="false" class="shrink-0 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand">已取消</button>
+            <button type="button" data-merchant-order-status="CLOSED" aria-pressed="false" class="shrink-0 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand">已关闭</button>
+          </div>
+          <datalist id="merchant-carrier-options">
+            <option value="顺丰速运"></option>
+            <option value="中通快递"></option>
+            <option value="京东物流"></option>
+          </datalist>
+          <div id="merchant-order-list" class="mt-4 space-y-3"></div>
+          <div id="merchant-order-empty" class="mt-4 hidden rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">暂无符合条件的订单。</div>
+        </div>
         <div id="merchant-chat-module" class="rounded-2xl border border-line bg-white p-5 soft-shadow">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -596,6 +623,18 @@
       const DEFAULT_SHOP_NUMBER = "10001";
       const SEARCH_HISTORY_KEY = "shophub.searchHistory";
       const SEARCH_HISTORY_LIMIT = 10;
+      const ORDER_STATUS_LABELS = {
+        CREATED: "待付款",
+        PAID: "待发货",
+        SHIPPED: "待收货",
+        COMPLETED: "已完成",
+        REFUND_REQUESTED: "售后中",
+        REFUNDED: "已退款",
+        CANCELLED: "已取消",
+        CLOSED: "已关闭",
+        TIMEOUT_CLOSED: "已关闭",
+      };
+      const CARRIER_OPTIONS = ["顺丰速运", "中通快递", "京东物流"];
 
       const state = {
         token: localStorage.getItem(TOKEN_KEY) || "",
@@ -604,6 +643,11 @@
         view: "buyer",
         products: [],
         merchantProducts: [],
+        merchantOrders: [],
+        merchantOrderStatus: "",
+        merchantShipOrderId: null,
+        merchantShipSubmitting: false,
+        merchantOrdersRequestSeq: 0,
         cart: [],
         addresses: [],
         orders: [],
@@ -669,20 +713,27 @@
         return "¥" + Number(value || 0).toFixed(2);
       }
 
+      function orderStatusLabel(status) {
+        return ORDER_STATUS_LABELS[status] || status || "";
+      }
+
       function statusBadge(status) {
         const styles = {
           CREATED: "bg-[#FFF7ED] text-warning border-[#FED7AA]",
           PAID: "bg-[#F0FDF4] text-success border-[#BBF7D0]",
+          SHIPPED: "bg-[#EEF2FF] text-brand border-[#C7D2FE]",
+          COMPLETED: "bg-[#F0FDF4] text-success border-[#BBF7D0]",
           REFUND_REQUESTED: "bg-[#FFF7ED] text-warning border-[#FED7AA]",
           REFUNDED: "bg-[#F0FDF4] text-success border-[#BBF7D0]",
           CANCELLED: "bg-surface text-muted border-line",
+          CLOSED: "bg-surface text-muted border-line",
           TIMEOUT_CLOSED: "bg-surface text-muted border-line",
           PENDING: "bg-[#FFF7ED] text-warning border-[#FED7AA]",
           DONE: "bg-[#F0FDF4] text-success border-[#BBF7D0]",
           DEAD: "bg-dealSoft text-deal border-[#FECACA]",
           REJECTED: "bg-surface text-muted border-line",
         };
-        return createEl("span", "inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold " + (styles[status] || "bg-surface text-muted border-line"), status);
+        return createEl("span", "inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold " + (styles[status] || "bg-surface text-muted border-line"), orderStatusLabel(status));
       }
 
       function showToast(message, type) {
@@ -1045,6 +1096,11 @@
         state.orders = [];
         state.refunds = [];
         state.merchantProducts = [];
+        state.merchantOrders = [];
+        state.merchantOrderStatus = "";
+        state.merchantShipOrderId = null;
+        state.merchantShipSubmitting = false;
+        state.merchantOrdersRequestSeq += 1;
         state.previews = {};
         state.selectedCoupons = {};
         state.allowDegrade = {};
@@ -1056,6 +1112,8 @@
         renderOrders();
         renderMerchantProducts();
         renderMerchantRefunds();
+        renderMerchantOrderFilters();
+        renderMerchantOrders();
         renderCouponCenterLink();
         switchView("buyer");
         showToast("已退出登录", "info");
@@ -1091,6 +1149,39 @@
             state.refunds = [];
           })
           .then(renderMerchantRefunds);
+      }
+
+      function loadMerchantOrders() {
+        state.merchantOrdersRequestSeq += 1;
+        const requestSeq = state.merchantOrdersRequestSeq;
+        if (!isMerchant()) {
+          state.merchantOrders = [];
+          state.merchantShipOrderId = null;
+          renderMerchantOrders();
+          return Promise.resolve();
+        }
+        const query = state.merchantOrderStatus
+          ? "?status=" + encodeURIComponent(state.merchantOrderStatus)
+          : "";
+        return api("/api/v1/merchant/orders" + query)
+          .then(function (orders) {
+            if (requestSeq !== state.merchantOrdersRequestSeq) {
+              return;
+            }
+            state.merchantOrders = orders || [];
+          })
+          .catch(function (error) {
+            if (requestSeq !== state.merchantOrdersRequestSeq) {
+              return;
+            }
+            state.merchantOrders = [];
+            showToast("商家订单加载失败：" + error.message, "error");
+          })
+          .then(function () {
+            if (requestSeq === state.merchantOrdersRequestSeq) {
+              renderMerchantOrders();
+            }
+          });
       }
 
       function loadProducts() {
@@ -1395,12 +1486,17 @@
           renderOrders();
         }
         if (isMerchant()) {
-          tasks.push(loadMerchantProducts(), loadMerchantRefunds());
+          tasks.push(loadMerchantProducts(), loadMerchantRefunds(), loadMerchantOrders());
         } else {
           state.merchantProducts = [];
           state.refunds = [];
+          state.merchantOrders = [];
+          state.merchantShipOrderId = null;
+          state.merchantShipSubmitting = false;
+          state.merchantOrdersRequestSeq += 1;
           renderMerchantProducts();
           renderMerchantRefunds();
+          renderMerchantOrders();
         }
         if (isAdmin()) {
           tasks.push(loadOps());
@@ -1627,6 +1723,60 @@
         });
       }
 
+      function formatOrderTime(value) {
+        if (!value) {
+          return "—";
+        }
+        return String(value).replace("T", " ").slice(0, 16);
+      }
+
+      function buildOrderItemThumb(item) {
+        const cover = createEl("div", "flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface");
+        if (item.image_url_snapshot) {
+          const img = createEl("img", "h-12 w-12 object-contain rounded-lg bg-surface");
+          img.src = item.image_url_snapshot;
+          img.alt = item.title_snapshot || "商品";
+          img.setAttribute("loading", "lazy");
+          img.onerror = function () {
+            img.remove();
+            cover.appendChild(productIcon(item.title_snapshot, "h-9 w-9"));
+          };
+          cover.appendChild(img);
+        } else {
+          cover.appendChild(productIcon(item.title_snapshot, "h-9 w-9"));
+        }
+        return cover;
+      }
+
+      function buildOrderItems(order) {
+        const itemList = createEl("div", "mt-3 space-y-3 border-t border-line pt-3");
+        (order.items || []).forEach(function (item) {
+          const row = createEl("div", "flex items-start gap-3 text-xs");
+          row.appendChild(buildOrderItemThumb(item));
+          const info = createEl("div", "min-w-0 flex-1");
+          info.appendChild(createEl("div", "break-words text-sm text-ink", item.title_snapshot || "商品"));
+          info.appendChild(createEl("div", "mt-1 text-muted", money(item.unit_price_snapshot) + " × " + item.quantity));
+          row.appendChild(info);
+          row.appendChild(createEl("span", "shrink-0 font-medium text-ink", money(item.subtotal)));
+          itemList.appendChild(row);
+        });
+        return itemList;
+      }
+
+      function buildOrderLogistics(order) {
+        if (!order.shipping_carrier && !order.tracking_no && !order.shipped_at) {
+          return null;
+        }
+        const card = createEl("div", "mt-3 rounded-xl border border-line bg-surface px-3 py-2.5 text-xs text-muted");
+        card.appendChild(createEl("div", "font-semibold text-ink", "物流信息"));
+        const lines = createEl("div", "mt-1.5 flex flex-wrap gap-x-4 gap-y-1");
+        lines.appendChild(createEl("span", "", "物流公司：" + (order.shipping_carrier || "—")));
+        lines.appendChild(createEl("span", "break-all", "运单号：" + (order.tracking_no || "—")));
+        lines.appendChild(createEl("span", "", "发货时间：" + formatOrderTime(order.shipped_at)));
+        card.appendChild(lines);
+        return card;
+      }
+
       function buildOrderCard(order) {
         const card = createEl("article", "rounded-2xl border border-line bg-white p-4 soft-shadow");
         const header = createEl("div", "flex flex-wrap items-center justify-between gap-2");
@@ -1646,15 +1796,13 @@
           meta.appendChild(createEl("span", "", "优惠券 #" + order.coupon_id));
         }
         meta.appendChild(createEl("span", "", "店铺 #" + order.shop_number));
+        meta.appendChild(createEl("span", "", "下单时间 " + formatOrderTime(order.created_at)));
         card.appendChild(meta);
-        const itemList = createEl("div", "mt-3 space-y-1 border-t border-line pt-3");
-        (order.items || []).forEach(function (item) {
-          const row = createEl("div", "flex items-center justify-between gap-3 text-xs");
-          row.appendChild(createEl("span", "text-ink", item.title_snapshot + " × " + item.quantity));
-          row.appendChild(createEl("span", "font-medium text-ink", money(item.subtotal)));
-          itemList.appendChild(row);
-        });
-        card.appendChild(itemList);
+        card.appendChild(buildOrderItems(order));
+        const logistics = buildOrderLogistics(order);
+        if (logistics) {
+          card.appendChild(logistics);
+        }
         const actions = createEl("div", "mt-3 flex flex-wrap gap-2");
         if (order.status === "CREATED") {
           const pay = createEl("button", "inline-flex min-h-[36px] items-center justify-center rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white token-transition hover:bg-brandHover", "模拟支付");
@@ -1662,11 +1810,26 @@
           pay.addEventListener("click", function () { orderAction(order.order_id, "pay"); });
           const cancel = createEl("button", "inline-flex min-h-[36px] items-center justify-center rounded-full border border-line px-4 py-2 text-xs font-semibold text-ink token-transition hover:border-brand hover:text-brand", "取消订单");
           cancel.type = "button";
+          cancel.title = "未付款订单可取消";
           cancel.addEventListener("click", function () { orderAction(order.order_id, "cancel"); });
           actions.appendChild(pay);
           actions.appendChild(cancel);
         }
         if (order.status === "PAID") {
+          const cancel = createEl("button", "inline-flex min-h-[36px] items-center justify-center rounded-full border border-line px-4 py-2 text-xs font-semibold text-ink token-transition hover:border-brand hover:text-brand", "取消订单");
+          cancel.type = "button";
+          cancel.title = "未发货可取消";
+          cancel.setAttribute("aria-label", "取消订单（未发货可取消）");
+          cancel.addEventListener("click", function () { orderAction(order.order_id, "cancel"); });
+          actions.appendChild(cancel);
+        }
+        if (order.status === "SHIPPED") {
+          const confirm = createEl("button", "inline-flex min-h-[36px] items-center justify-center rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white token-transition hover:bg-brandHover", "确认收货");
+          confirm.type = "button";
+          confirm.addEventListener("click", function () { orderAction(order.order_id, "confirm"); });
+          actions.appendChild(confirm);
+        }
+        if (order.status === "PAID" || order.status === "SHIPPED" || order.status === "COMPLETED") {
           const refund = createEl("button", "inline-flex min-h-[36px] items-center justify-center rounded-full border border-[#FECACA] px-4 py-2 text-xs font-semibold text-deal token-transition hover:bg-dealSoft", "申请退款");
           refund.type = "button";
           refund.addEventListener("click", function () { orderAction(order.order_id, "refund"); });
@@ -1680,6 +1843,200 @@
           card.appendChild(actions);
         }
         return card;
+      }
+
+      function renderMerchantOrderFilters() {
+        document.querySelectorAll("[data-merchant-order-status]").forEach(function (button) {
+          const active = (button.dataset.merchantOrderStatus || "") === state.merchantOrderStatus;
+          button.className = "shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium token-transition " + (active ? "border-brand bg-brand text-white" : "border-line bg-white text-ink hover:border-brand hover:text-brand");
+          button.setAttribute("aria-pressed", active ? "true" : "false");
+        });
+      }
+
+      function renderMerchantOrders() {
+        const list = byId("merchant-order-list");
+        const empty = byId("merchant-order-empty");
+        if (!list || !empty) {
+          return;
+        }
+        clearNode(list);
+        if (!isMerchant()) {
+          empty.classList.add("hidden");
+          return;
+        }
+        const hasOpenForm = state.merchantOrders.some(function (order) {
+          return String(order.order_id) === state.merchantShipOrderId && order.status === "PAID";
+        });
+        if (!hasOpenForm) {
+          state.merchantShipOrderId = null;
+        }
+        if (!state.merchantOrders.length) {
+          empty.textContent = state.merchantOrderStatus ? "该筛选条件下暂无订单。" : "暂无本店订单。";
+          empty.classList.remove("hidden");
+          return;
+        }
+        empty.classList.add("hidden");
+        state.merchantOrders.forEach(function (order) {
+          list.appendChild(buildMerchantOrderCard(order));
+        });
+      }
+
+      function buildMerchantOrderCard(order) {
+        const card = createEl("article", "rounded-2xl border border-line p-4");
+        const header = createEl("div", "flex flex-wrap items-center justify-between gap-2");
+        const left = createEl("div", "flex flex-wrap items-center gap-2");
+        left.appendChild(createEl("span", "text-sm font-bold text-ink", "订单 #" + order.order_id));
+        left.appendChild(statusBadge(order.status));
+        header.appendChild(left);
+        header.appendChild(createEl("div", "text-base font-bold text-ink", "实付 " + money(order.payable_amount)));
+        card.appendChild(header);
+        const meta = createEl("div", "mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted");
+        meta.appendChild(createEl("span", "", "买家 #" + order.user_id));
+        meta.appendChild(createEl("span", "", "下单时间 " + formatOrderTime(order.created_at)));
+        card.appendChild(meta);
+        const shipping = order.shipping_snapshot || {};
+        const fullAddress = [shipping.province, shipping.city, shipping.detail].filter(Boolean).join("");
+        const address = createEl("div", "mt-3 rounded-xl border border-line bg-surface px-3 py-2.5 text-xs text-muted");
+        address.appendChild(createEl("div", "font-semibold text-ink", "收货地址快照"));
+        address.appendChild(createEl("div", "mt-1 break-words text-ink", "收货人：" + (shipping.receiver_name || "—") + " · 电话：" + (shipping.phone || "—")));
+        address.appendChild(createEl("div", "mt-1 break-words", "收货地址：" + (fullAddress || "—")));
+        card.appendChild(address);
+        card.appendChild(buildOrderItems(order));
+        const logistics = buildOrderLogistics(order);
+        if (logistics) {
+          card.appendChild(logistics);
+        }
+        if (order.status === "PAID") {
+          const actions = createEl("div", "mt-3 flex flex-wrap gap-2");
+          const formOpen = state.merchantShipOrderId === String(order.order_id);
+          const ship = createEl("button", "inline-flex min-h-[36px] items-center justify-center rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white token-transition hover:bg-brandHover", formOpen ? "收起发货表单" : "发货");
+          ship.type = "button";
+          ship.setAttribute("aria-expanded", formOpen ? "true" : "false");
+          ship.addEventListener("click", function () {
+            const id = String(order.order_id);
+            state.merchantShipOrderId = state.merchantShipOrderId === id ? null : id;
+            renderMerchantOrders();
+            if (state.merchantShipOrderId === id) {
+              const carrierInput = document.getElementById("merchant-ship-carrier");
+              if (carrierInput) {
+                carrierInput.focus();
+              }
+            }
+          });
+          actions.appendChild(ship);
+          card.appendChild(actions);
+        }
+        if (order.status === "PAID" && state.merchantShipOrderId === String(order.order_id)) {
+          card.appendChild(buildMerchantShipForm(order));
+        }
+        return card;
+      }
+
+      function buildMerchantShipForm(order) {
+        const form = createEl("form", "mt-3 space-y-3 rounded-xl border border-[#C7D2FE] bg-[#F5F8FF] p-3 sm:p-4");
+        form.id = "merchant-ship-form";
+        form.appendChild(createEl("div", "text-sm font-semibold text-ink", "填写发货信息 · 订单 #" + order.order_id));
+        const fields = createEl("div", "grid gap-3 sm:grid-cols-2");
+        const carrierLabel = createEl("label", "block text-xs font-medium text-muted");
+        carrierLabel.appendChild(createEl("span", "block", "物流公司（必填，可手动输入）"));
+        const carrierInput = createEl("input", "mt-1 w-full rounded-lg border border-line bg-white px-3 py-2 text-base sm:text-sm text-ink outline-none focus:border-brand");
+        carrierInput.id = "merchant-ship-carrier";
+        carrierInput.type = "text";
+        carrierInput.required = true;
+        carrierInput.maxLength = 64;
+        carrierInput.placeholder = "如：顺丰速运";
+        carrierInput.autocomplete = "off";
+        carrierInput.setAttribute("list", "merchant-carrier-options");
+        carrierLabel.appendChild(carrierInput);
+        fields.appendChild(carrierLabel);
+        const trackingLabel = createEl("label", "block text-xs font-medium text-muted");
+        trackingLabel.appendChild(createEl("span", "block", "运单号（至少 3 个字符）"));
+        const trackingInput = createEl("input", "mt-1 w-full rounded-lg border border-line bg-white px-3 py-2 text-base sm:text-sm text-ink outline-none focus:border-brand");
+        trackingInput.id = "merchant-ship-tracking";
+        trackingInput.type = "text";
+        trackingInput.required = true;
+        trackingInput.minLength = 3;
+        trackingInput.maxLength = 64;
+        trackingInput.placeholder = "请输入运单号";
+        trackingInput.autocomplete = "off";
+        trackingLabel.appendChild(trackingInput);
+        fields.appendChild(trackingLabel);
+        form.appendChild(fields);
+        const quick = createEl("div", "flex flex-wrap items-center gap-2");
+        quick.appendChild(createEl("span", "text-xs text-muted", "常用物流："));
+        CARRIER_OPTIONS.forEach(function (carrier) {
+          const quickButton = createEl("button", "rounded-full border border-line bg-white px-3 py-1 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand", carrier);
+          quickButton.type = "button";
+          quickButton.addEventListener("click", function () {
+            carrierInput.value = carrier;
+            carrierInput.focus();
+          });
+          quick.appendChild(quickButton);
+        });
+        form.appendChild(quick);
+        const actions = createEl("div", "flex flex-wrap gap-2");
+        const submitButton = createEl("button", "inline-flex min-h-[40px] items-center justify-center rounded-full bg-brand px-5 py-2 text-sm font-semibold text-white token-transition hover:bg-brandHover disabled:cursor-not-allowed disabled:opacity-60", "确认发货");
+        submitButton.type = "submit";
+        submitButton.id = "merchant-ship-submit";
+        const cancelButton = createEl("button", "inline-flex min-h-[40px] items-center justify-center rounded-full border border-line bg-white px-5 py-2 text-sm font-semibold text-ink token-transition hover:border-brand hover:text-brand", "取消");
+        cancelButton.type = "button";
+        cancelButton.addEventListener("click", function () {
+          state.merchantShipOrderId = null;
+          renderMerchantOrders();
+        });
+        actions.appendChild(submitButton);
+        actions.appendChild(cancelButton);
+        form.appendChild(actions);
+        form.addEventListener("submit", function (event) {
+          event.preventDefault();
+          submitMerchantShipForm(order.order_id, carrierInput, trackingInput, submitButton);
+        });
+        return form;
+      }
+
+      async function submitMerchantShipForm(orderId, carrierInput, trackingInput, submitButton) {
+        if (state.merchantShipSubmitting) {
+          return;
+        }
+        const carrier = carrierInput.value.trim();
+        const trackingNo = trackingInput.value.trim();
+        if (!carrier) {
+          showToast("请填写物流公司", "warning");
+          carrierInput.focus();
+          return;
+        }
+        if (trackingNo.length < 3) {
+          showToast("运单号至少需要 3 个字符", "warning");
+          trackingInput.focus();
+          return;
+        }
+        state.merchantShipSubmitting = true;
+        if (submitButton) {
+          submitButton.disabled = true;
+          submitButton.textContent = "发货中…";
+          submitButton.classList.add("cursor-not-allowed", "opacity-60");
+        }
+        try {
+          await api("/api/v1/merchant/orders/" + encodeURIComponent(String(orderId)) + "/ship", {
+            method: "POST",
+            body: { shipping_carrier: carrier, tracking_no: trackingNo },
+          });
+          state.merchantShipOrderId = null;
+          showToast("发货成功，订单状态已更新为待收货", "success");
+          await loadMerchantOrders();
+        } catch (error) {
+          showToast("发货失败：" + error.message, "error");
+          if (error.status === 409 || error.status === 404) {
+            state.merchantShipOrderId = null;
+            await loadMerchantOrders();
+          } else if (submitButton) {
+            submitButton.disabled = false;
+            submitButton.textContent = "确认发货";
+            submitButton.classList.remove("cursor-not-allowed", "opacity-60");
+          }
+        } finally {
+          state.merchantShipSubmitting = false;
+        }
       }
 
       function renderMerchantProducts() {
@@ -2980,6 +3337,9 @@
           } else if (action === "cancel") {
             await api("/api/v1/orders/" + orderId + "/cancel", { method: "POST" });
             showToast("订单已取消，库存已回补", "success");
+          } else if (action === "confirm") {
+            await api("/api/v1/orders/" + orderId + "/confirm-receipt", { method: "POST" });
+            showToast("已确认收货，订单已完成", "success");
           } else if (action === "refund") {
             await api("/api/v1/orders/" + orderId + "/refund", {
               method: "POST",
@@ -3007,6 +3367,7 @@
           showToast(approve ? "已同意退款并回补库存" : "已拒绝退款", "success");
           await Promise.allSettled([
             loadMerchantRefunds(),
+            loadMerchantOrders(),
             loadMerchantProducts(),
             loadOrders(),
             loadProducts(),
@@ -3128,6 +3489,7 @@
         if (target === "merchant") {
           loadMerchantProducts();
           loadMerchantRefunds();
+          loadMerchantOrders();
         }
         renderMobileNav();
         syncMobileDetailBarVisibility();
@@ -3352,6 +3714,15 @@
         });
         byId("address-form").addEventListener("submit", submitAddressForm);
         byId("orders-refresh-btn").addEventListener("click", function () { loadOrders(); });
+        byId("merchant-orders-refresh").addEventListener("click", function () { loadMerchantOrders(); });
+        document.querySelectorAll("[data-merchant-order-status]").forEach(function (button) {
+          button.addEventListener("click", function () {
+            state.merchantOrderStatus = button.dataset.merchantOrderStatus || "";
+            state.merchantShipOrderId = null;
+            renderMerchantOrderFilters();
+            loadMerchantOrders();
+          });
+        });
         byId("product-form").addEventListener("submit", submitProductForm);
         byId("product-cancel-edit").addEventListener("click", resetProductForm);
         byId("product-image-input").addEventListener("change", handleProductImageSelected);
@@ -3408,6 +3779,7 @@
         bindEvents();
         renderProductImagePreview();
         renderAuthState();
+        renderMerchantOrderFilters();
         renderCouponCenterLink();
         startChatSocket();
         switchView(defaultView());

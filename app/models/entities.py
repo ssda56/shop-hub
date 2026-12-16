@@ -85,6 +85,7 @@ class Order(Base):
         UniqueConstraint("user_id", "idempotency_key", name="uk_user_idem"),
         Index("idx_user_created", "user_id", "created_at"),
         Index("idx_status_expires", "status", "expires_at"),
+        Index("idx_shop_status_created", "shop_number", "status", "created_at"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
@@ -103,6 +104,10 @@ class Order(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    shipping_carrier: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    tracking_no: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    shipped_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now_mysql_naive)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=now_mysql_naive, onupdate=now_mysql_naive
@@ -115,6 +120,7 @@ class OrderItem(Base):
     id: Mapped[int] = mapped_column(AutoBigInt, primary_key=True, autoincrement=True)
     order_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
     product_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    image_url_snapshot: Mapped[str | None] = mapped_column(String(255), nullable=True)
     title_snapshot: Mapped[str] = mapped_column(String(128), nullable=False)
     unit_price_snapshot: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)

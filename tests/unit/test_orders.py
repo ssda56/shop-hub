@@ -6,6 +6,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
@@ -17,6 +18,7 @@ from app.models.base import now_mysql_naive
 from app.schemas import (
     CheckoutPreviewRequest,
     OrderCreateRequest,
+    OrderShipRequest,
     RefundCreateRequest,
     RefundDecisionRequest,
 )
@@ -35,6 +37,7 @@ async def _seed_buyer_with_cart(
     stock: int = 5,
     quantity: int = 1,
     price: str = "200.00",
+    image_url: str | None = None,
 ) -> tuple[int, int, int]:
     async with session_factory() as session:
         buyer = User(username=f"buyer_{uuid4().hex[:10]}", password_hash="x", role="BUYER")
@@ -56,6 +59,7 @@ async def _seed_buyer_with_cart(
             price=Decimal(price),
             stock=stock,
             status=1,
+            image_url=image_url,
         )
         session.add_all([address, product])
         await session.flush()
@@ -72,10 +76,14 @@ async def _seed_buyer_with_cart(
 
 
 def _order_req(
-    address_id: int, *, coupon_id: str | None = None, allow_degrade: bool = False
+    address_id: int,
+    *,
+    shop_number: str = "10001",
+    coupon_id: str | None = None,
+    allow_degrade: bool = False,
 ) -> OrderCreateRequest:
     return OrderCreateRequest(
-        shop_number="10001",
+        shop_number=shop_number,
         address_id=str(address_id),
         coupon_id=coupon_id,
         allow_coupon_degrade=allow_degrade,
@@ -857,3 +865,460 @@ async def test_create_order_marks_degraded_when_coupon_hub_offline_and_degrade_a
         status = await service.ops_status(session)
         assert status.coupon_hub_available is False
         assert status.degraded_orders == 1
+
+
+def test_order_ship_request_strips_and_validates_logistics_fields() -> None:
+    req = OrderShipRequest(
+        shipping_carrier="  顺丰速运  ",
+        tracking_no="  SF123456789  ",
+    )
+    assert req.shipping_carrier == "顺丰速运"
+    assert req.tracking_no == "SF123456789"
+    invalid_payloads = (
+        {"shipping_carrier": "   ", "tracking_no": "SF123456"},
+        {"shipping_carrier": "顺丰速运", "tracking_no": "   "},
+        {"shipping_carrier": "顺丰速运", "tracking_no": " ab "},
+        {"shipping_carrier": "x" * 65, "tracking_no": "SF123456"},
+        {"shipping_carrier": "顺丰速运", "tracking_no": "x" * 65},
+    )
+    for payload in invalid_payloads:
+        with pytest.raises(ValidationError):
+            OrderShipRequest(**payload)
+
+
+async def test_create_order_freezes_image_snapshot_after_product_changes(
+    session_factory: async_sessionmaker[AsyncSession], test_settings: Settings
+) -> None:
+    original_image = "/uploads/products/" + "a" * 32 + ".png"
+    buyer_id, address_id, product_id = await _seed_buyer_with_cart(
+        session_factory, image_url=original_image
+    )
+    stub = CouponStub()
+    service = _service(stub, test_settings)
+    async with session_factory() as session:
+        created = await service.create_order(
+            session,
+            user_id=buyer_id,
+            idempotency_key="idem-snapshot-001",
+            req=_order_req(address_id),
+        )
+    assert created.created_at is not None
+    assert created.shipping_carrier is None
+    assert created.tracking_no is None
+    assert created.shipped_at is None
+    assert created.completed_at is None
+    assert created.items[0].image_url_snapshot == original_image
+    changed_image = "/uploads/products/" + "b" * 32 + ".jpg"
+    async with session_factory() as session:
+        product = await session.get(Product, product_id)
+        assert product is not None
+        product.title = "改名并改价后的商品"
+        product.price = Decimal("999.00")
+        product.image_url = changed_image
+        await session.commit()
+    async with session_factory() as session:
+        fetched = await service.get_order(session, user_id=buyer_id, order_id=int(created.order_id))
+        listed = await service.list_orders(session, user_id=buyer_id)
+        merchant_listed = await service.list_merchant_orders(session, merchant_shop_number=10001)
+        with pytest.raises(OrderConflictError):
+            await service.get_order(
+                session, user_id=buyer_id + 99999, order_id=int(created.order_id)
+            )
+        with pytest.raises(OrderConflictError):
+            await service.get_order(session, user_id=buyer_id, order_id=999_999_999)
+    for response in (fetched, listed[0], merchant_listed[0]):
+        item = response.items[0]
+        assert item.title_snapshot == "演示商品"
+        assert item.unit_price_snapshot == Decimal("200.00")
+        assert item.image_url_snapshot == original_image
+        assert response.created_at is not None
+
+
+async def test_list_merchant_orders_filters_status_and_isolates_shops(
+    session_factory: async_sessionmaker[AsyncSession], test_settings: Settings
+) -> None:
+    buyer_id, address_id, product_id = await _seed_buyer_with_cart(session_factory)
+    stub = CouponStub()
+    service = _service(stub, test_settings)
+    async with session_factory() as session:
+        first = await service.create_order(
+            session,
+            user_id=buyer_id,
+            idempotency_key="idem-merchant-list-001",
+            req=_order_req(address_id),
+        )
+    async with session_factory() as session:
+        await service.pay_order(session, user_id=buyer_id, order_id=int(first.order_id))
+    async with session_factory() as session:
+        session.add(
+            CartItem(
+                user_id=buyer_id,
+                product_id=product_id,
+                shop_number=10001,
+                quantity=1,
+            )
+        )
+        await session.commit()
+    async with session_factory() as session:
+        second = await service.create_order(
+            session,
+            user_id=buyer_id,
+            idempotency_key="idem-merchant-list-002",
+            req=_order_req(address_id),
+        )
+    async with session_factory() as session:
+        other_product = Product(
+            shop_number=20002,
+            title="其他店铺商品",
+            description="",
+            price=Decimal("88.00"),
+            stock=4,
+            status=1,
+        )
+        session.add(other_product)
+        await session.flush()
+        session.add(
+            CartItem(
+                user_id=buyer_id,
+                product_id=other_product.id,
+                shop_number=20002,
+                quantity=1,
+            )
+        )
+        await session.commit()
+    async with session_factory() as session:
+        other = await service.create_order(
+            session,
+            user_id=buyer_id,
+            idempotency_key="idem-merchant-list-other",
+            req=_order_req(address_id, shop_number="20002"),
+        )
+    async with session_factory() as session:
+        all_own = await service.list_merchant_orders(session, merchant_shop_number=10001)
+        assert [order.order_id for order in all_own] == [second.order_id, first.order_id]
+        assert all(len(order.items) == 1 for order in all_own)
+        assert all(order.shop_number == "10001" for order in all_own)
+        paid = await service.list_merchant_orders(
+            session, merchant_shop_number=10001, status="PAID"
+        )
+        assert [order.order_id for order in paid] == [first.order_id]
+        created_only = await service.list_merchant_orders(
+            session, merchant_shop_number=10001, status="CREATED"
+        )
+        assert [order.order_id for order in created_only] == [second.order_id]
+        assert (
+            await service.list_merchant_orders(
+                session, merchant_shop_number=10001, status="SHIPPED"
+            )
+            == []
+        )
+        limited = await service.list_merchant_orders(session, merchant_shop_number=10001, limit=1)
+        assert [order.order_id for order in limited] == [second.order_id]
+        other_orders = await service.list_merchant_orders(session, merchant_shop_number=20002)
+        assert [order.order_id for order in other_orders] == [other.order_id]
+        assert other_orders[0].shop_number == "20002"
+        assert other_orders[0].items[0].title_snapshot == "其他店铺商品"
+        assert await service.list_merchant_orders(session, merchant_shop_number=99999) == []
+
+
+async def test_ship_order_updates_paid_order_and_rejects_wrong_shop_or_status(
+    session_factory: async_sessionmaker[AsyncSession], test_settings: Settings
+) -> None:
+    buyer_id, address_id, _product_id = await _seed_buyer_with_cart(session_factory)
+    stub = CouponStub()
+    service = _service(stub, test_settings)
+    async with session_factory() as session:
+        created = await service.create_order(
+            session,
+            user_id=buyer_id,
+            idempotency_key="idem-ship-001",
+            req=_order_req(address_id),
+        )
+    order_id = int(created.order_id)
+    req = OrderShipRequest(
+        shipping_carrier=" 顺丰速运 ",
+        tracking_no=" SF123456789 ",
+    )
+    with pytest.raises(OrderConflictError):
+        async with session_factory() as session:
+            await service.ship_order(
+                session,
+                merchant_shop_number=10001,
+                order_id=order_id,
+                req=req,
+            )
+    async with session_factory() as session:
+        await service.pay_order(session, user_id=buyer_id, order_id=order_id)
+    with pytest.raises(OrderConflictError):
+        async with session_factory() as session:
+            await service.ship_order(
+                session,
+                merchant_shop_number=99999,
+                order_id=order_id,
+                req=req,
+            )
+    async with session_factory() as session:
+        untouched = await session.get(Order, order_id, populate_existing=True)
+        assert untouched is not None
+        assert untouched.status == "PAID"
+        assert untouched.shipping_carrier is None
+        assert untouched.tracking_no is None
+        assert untouched.shipped_at is None
+    async with session_factory() as session:
+        shipped = await service.ship_order(
+            session,
+            merchant_shop_number=10001,
+            order_id=order_id,
+            req=req,
+        )
+    assert shipped.status == "SHIPPED"
+    assert shipped.shipping_carrier == "顺丰速运"
+    assert shipped.tracking_no == "SF123456789"
+    assert shipped.shipped_at is not None
+    assert shipped.completed_at is None
+    assert shipped.paid_at is not None
+    assert shipped.items[0].image_url_snapshot is None
+    with pytest.raises(OrderConflictError):
+        async with session_factory() as session:
+            await service.ship_order(
+                session,
+                merchant_shop_number=10001,
+                order_id=order_id,
+                req=req,
+            )
+
+
+async def test_cancel_paid_order_restores_stock_without_release_and_rejects_shipped(
+    session_factory: async_sessionmaker[AsyncSession], test_settings: Settings
+) -> None:
+    buyer_id, address_id, product_id = await _seed_buyer_with_cart(
+        session_factory, stock=5, quantity=2
+    )
+    stub = CouponStub()
+    service = _service(stub, test_settings)
+    async with session_factory() as session:
+        created = await service.create_order(
+            session,
+            user_id=buyer_id,
+            idempotency_key="idem-cancel-paid-001",
+            req=_order_req(address_id, coupon_id="5001"),
+        )
+    first_id = int(created.order_id)
+    async with session_factory() as session:
+        await service.pay_order(session, user_id=buyer_id, order_id=first_id)
+    async with session_factory() as session:
+        cancelled = await service.cancel_order(session, user_id=buyer_id, order_id=first_id)
+    assert cancelled.status == "CANCELLED"
+    assert cancelled.closed_at is not None
+    assert cancelled.paid_at is not None
+    assert stub.paths().count("/api/v1/coupons/release") == 0
+    async with session_factory() as session:
+        product = await session.get(Product, product_id)
+        assert product is not None
+        assert product.stock == 5
+        events = (await session.scalars(select(CouponOutbox))).all()
+        assert [event.action for event in events] == ["REDEEM"]
+    async with session_factory() as session:
+        session.add(
+            CartItem(
+                user_id=buyer_id,
+                product_id=product_id,
+                shop_number=10001,
+                quantity=1,
+            )
+        )
+        await session.commit()
+    async with session_factory() as session:
+        second = await service.create_order(
+            session,
+            user_id=buyer_id,
+            idempotency_key="idem-cancel-shipped-001",
+            req=_order_req(address_id),
+        )
+    second_id = int(second.order_id)
+    async with session_factory() as session:
+        await service.pay_order(session, user_id=buyer_id, order_id=second_id)
+    async with session_factory() as session:
+        await service.ship_order(
+            session,
+            merchant_shop_number=10001,
+            order_id=second_id,
+            req=OrderShipRequest(shipping_carrier="中通快递", tracking_no="ZT987654321"),
+        )
+    with pytest.raises(OrderConflictError):
+        async with session_factory() as session:
+            await service.cancel_order(session, user_id=buyer_id, order_id=second_id)
+    async with session_factory() as session:
+        shipped_order = await session.get(Order, second_id, populate_existing=True)
+        assert shipped_order is not None
+        assert shipped_order.status == "SHIPPED"
+        product = await session.get(Product, product_id)
+        assert product is not None
+        assert product.stock == 4
+
+
+async def test_confirm_receipt_requires_owner_and_shipped_order(
+    session_factory: async_sessionmaker[AsyncSession], test_settings: Settings
+) -> None:
+    buyer_id, address_id, _product_id = await _seed_buyer_with_cart(session_factory)
+    stub = CouponStub()
+    service = _service(stub, test_settings)
+    async with session_factory() as session:
+        created = await service.create_order(
+            session,
+            user_id=buyer_id,
+            idempotency_key="idem-confirm-001",
+            req=_order_req(address_id),
+        )
+    order_id = int(created.order_id)
+    async with session_factory() as session:
+        await service.pay_order(session, user_id=buyer_id, order_id=order_id)
+    async with session_factory() as session:
+        await service.ship_order(
+            session,
+            merchant_shop_number=10001,
+            order_id=order_id,
+            req=OrderShipRequest(shipping_carrier="京东物流", tracking_no="JD123456789"),
+        )
+    with pytest.raises(OrderConflictError):
+        async with session_factory() as session:
+            await service.confirm_receipt(session, user_id=buyer_id + 99999, order_id=order_id)
+    async with session_factory() as session:
+        still_shipped = await session.get(Order, order_id, populate_existing=True)
+        assert still_shipped is not None
+        assert still_shipped.status == "SHIPPED"
+    async with session_factory() as session:
+        completed = await service.confirm_receipt(session, user_id=buyer_id, order_id=order_id)
+    assert completed.status == "COMPLETED"
+    assert completed.completed_at is not None
+    assert completed.shipped_at is not None
+    assert completed.shipping_carrier == "京东物流"
+    assert completed.tracking_no == "JD123456789"
+    with pytest.raises(OrderConflictError):
+        async with session_factory() as session:
+            await service.confirm_receipt(session, user_id=buyer_id, order_id=order_id)
+
+
+@pytest.mark.parametrize("target_status", ["SHIPPED", "COMPLETED"])
+async def test_refund_rejection_restores_original_fulfillment_status(
+    target_status: str,
+    session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+) -> None:
+    buyer_id, address_id, product_id = await _seed_buyer_with_cart(
+        session_factory, stock=5, quantity=1
+    )
+    stub = CouponStub()
+    service = _service(stub, test_settings)
+    async with session_factory() as session:
+        created = await service.create_order(
+            session,
+            user_id=buyer_id,
+            idempotency_key=f"idem-refund-reject-{target_status}",
+            req=_order_req(address_id),
+        )
+    order_id = int(created.order_id)
+    async with session_factory() as session:
+        await service.pay_order(session, user_id=buyer_id, order_id=order_id)
+    async with session_factory() as session:
+        await service.ship_order(
+            session,
+            merchant_shop_number=10001,
+            order_id=order_id,
+            req=OrderShipRequest(shipping_carrier="顺丰速运", tracking_no="SF555555555"),
+        )
+    if target_status == "COMPLETED":
+        async with session_factory() as session:
+            await service.confirm_receipt(session, user_id=buyer_id, order_id=order_id)
+    async with session_factory() as session:
+        before = await session.get(Order, order_id, populate_existing=True)
+        assert before is not None
+        shipped_at = before.shipped_at
+        completed_at = before.completed_at
+        assert shipped_at is not None
+        assert (completed_at is not None) == (target_status == "COMPLETED")
+    async with session_factory() as session:
+        refund = await service.request_refund(
+            session,
+            user_id=buyer_id,
+            order_id=order_id,
+            req=RefundCreateRequest(reason="售后退款测试"),
+        )
+    assert refund.status == "PENDING"
+    async with session_factory() as session:
+        requested = await session.get(Order, order_id, populate_existing=True)
+        assert requested is not None
+        assert requested.status == "REFUND_REQUESTED"
+        assert requested.shipped_at == shipped_at
+        assert requested.completed_at == completed_at
+    async with session_factory() as session:
+        rejected = await service.decide_refund(
+            session,
+            merchant_shop_number=10001,
+            refund_id=int(refund.refund_id),
+            req=RefundDecisionRequest(approve=False, merchant_note="不符合退款条件"),
+        )
+    assert rejected.status == "REJECTED"
+    async with session_factory() as session:
+        restored = await session.get(Order, order_id, populate_existing=True)
+        assert restored is not None
+        assert restored.status == target_status
+        assert restored.shipped_at == shipped_at
+        assert restored.completed_at == completed_at
+        assert restored.shipping_carrier == "顺丰速运"
+        assert restored.tracking_no == "SF555555555"
+        assert restored.closed_at is None
+        product = await session.get(Product, product_id)
+        assert product is not None
+        assert product.stock == 4
+
+
+async def test_refund_approval_for_shipped_order_refunds_and_restores_stock(
+    session_factory: async_sessionmaker[AsyncSession], test_settings: Settings
+) -> None:
+    buyer_id, address_id, product_id = await _seed_buyer_with_cart(
+        session_factory, stock=5, quantity=1
+    )
+    stub = CouponStub()
+    service = _service(stub, test_settings)
+    async with session_factory() as session:
+        created = await service.create_order(
+            session,
+            user_id=buyer_id,
+            idempotency_key="idem-refund-approve-shipped",
+            req=_order_req(address_id),
+        )
+    order_id = int(created.order_id)
+    async with session_factory() as session:
+        await service.pay_order(session, user_id=buyer_id, order_id=order_id)
+    async with session_factory() as session:
+        await service.ship_order(
+            session,
+            merchant_shop_number=10001,
+            order_id=order_id,
+            req=OrderShipRequest(shipping_carrier="中通快递", tracking_no="ZT111222333"),
+        )
+    async with session_factory() as session:
+        refund = await service.request_refund(
+            session,
+            user_id=buyer_id,
+            order_id=order_id,
+            req=RefundCreateRequest(reason="发货后申请退款"),
+        )
+    async with session_factory() as session:
+        decided = await service.decide_refund(
+            session,
+            merchant_shop_number=10001,
+            refund_id=int(refund.refund_id),
+            req=RefundDecisionRequest(approve=True, merchant_note="同意退款"),
+        )
+    assert decided.status == "REFUNDED"
+    async with session_factory() as session:
+        order = await session.get(Order, order_id, populate_existing=True)
+        assert order is not None
+        assert order.status == "REFUNDED"
+        assert order.closed_at is not None
+        assert order.shipped_at is not None
+        product = await session.get(Product, product_id)
+        assert product is not None
+        assert product.stock == 5

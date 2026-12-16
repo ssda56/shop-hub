@@ -40,6 +40,7 @@ from app.schemas import (
     OpsStatusResponse,
     OrderCreateRequest,
     OrderResponse,
+    OrderShipRequest,
     OutboxEventResponse,
     ProductCreateRequest,
     ProductImageUploadResponse,
@@ -365,6 +366,21 @@ async def list_orders(
     )
 
 
+@router.get("/orders/{order_id}", response_model=OrderResponse)
+async def get_order(
+    order_id: PositivePathId,
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> OrderResponse:
+    try:
+        return await request.app.state.order_service.get_order(
+            session, user_id=user.user_id, order_id=int(order_id)
+        )
+    except OrderConflictError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @router.post("/orders/{order_id}/pay", response_model=OrderResponse)
 async def pay_order(
     order_id: PositivePathId,
@@ -395,6 +411,21 @@ async def cancel_order(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
+@router.post("/orders/{order_id}/confirm-receipt", response_model=OrderResponse)
+async def confirm_receipt(
+    order_id: PositivePathId,
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> OrderResponse:
+    try:
+        return await request.app.state.order_service.confirm_receipt(
+            session, user_id=user.user_id, order_id=int(order_id)
+        )
+    except OrderConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
 @router.post("/orders/{order_id}/refund", response_model=RefundResponse, status_code=201)
 async def request_refund(
     order_id: PositivePathId,
@@ -406,6 +437,43 @@ async def request_refund(
     try:
         return await request.app.state.order_service.request_refund(
             session, user_id=user.user_id, order_id=int(order_id), req=req
+        )
+    except OrderConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.get("/merchant/orders", response_model=list[OrderResponse])
+async def list_merchant_orders(
+    request: Request,
+    merchant: Annotated[TokenPayload, Depends(require_merchant)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    status: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[OrderResponse]:
+    assert merchant.shop_number is not None
+    return await request.app.state.order_service.list_merchant_orders(
+        session,
+        merchant_shop_number=merchant.shop_number,
+        status=status,
+        limit=limit,
+    )
+
+
+@router.post("/merchant/orders/{order_id}/ship", response_model=OrderResponse)
+async def ship_merchant_order(
+    order_id: PositivePathId,
+    req: OrderShipRequest,
+    request: Request,
+    merchant: Annotated[TokenPayload, Depends(require_merchant)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> OrderResponse:
+    assert merchant.shop_number is not None
+    try:
+        return await request.app.state.order_service.ship_order(
+            session,
+            merchant_shop_number=merchant.shop_number,
+            order_id=int(order_id),
+            req=req,
         )
     except OrderConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
