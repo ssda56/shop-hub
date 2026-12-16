@@ -25,6 +25,7 @@ from scripts.seed_demo_data import (
     DEMO_MERCHANTS,
     DEMO_PASSWORD,
     DEMO_PRODUCTS,
+    DEMO_REVIEWS,
     seed_demo_data,
 )
 
@@ -60,6 +61,8 @@ async def test_seed_demo_data_is_idempotent_and_logs_in_all_accounts(
         assert second["merchants"] == 4
         assert second["products"] == 24
         assert second["addresses"] == 1
+        assert 16 <= len(DEMO_REVIEWS) <= 20
+        assert second["reviews"] == len(DEMO_REVIEWS)
         assert second["admin_user_id"] > 0
 
         expected_merchants = [

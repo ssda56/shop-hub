@@ -265,3 +265,29 @@ class ChatMessage(Base):
     order_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     order_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now_mysql_naive)
+
+
+class ProductReview(Base):
+    __tablename__ = "t_product_review"
+    __table_args__ = (
+        UniqueConstraint("order_id", "product_id", name="uk_review_order_product"),
+        Index("idx_review_product_created", "product_id", "created_at"),
+        Index("idx_review_product_rating", "product_id", "rating"),
+        Index("idx_review_shop_created", "shop_number", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(AutoBigInt, primary_key=True, autoincrement=True)
+    order_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    product_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    shop_number: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    reviewer_display_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    rating: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    content: Mapped[str] = mapped_column(String(500), nullable=False)
+    is_anonymous: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    merchant_reply: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    merchant_replied_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now_mysql_naive)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=now_mysql_naive, onupdate=now_mysql_naive
+    )

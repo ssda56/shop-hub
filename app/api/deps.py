@@ -40,6 +40,15 @@ async def get_current_user(
     return payload
 
 
+def require_buyer(
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+) -> TokenPayload:
+    """Enforce that the caller is an authenticated BUYER."""
+    if user.role is not UserRole.BUYER:
+        raise HTTPException(status_code=403, detail="buyer role required")
+    return user
+
+
 def require_merchant(
     user: Annotated[TokenPayload, Depends(get_current_user)],
 ) -> TokenPayload:

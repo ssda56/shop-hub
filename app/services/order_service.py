@@ -21,6 +21,7 @@ from app.models import (
     OrderItem,
     PaymentRecord,
     Product,
+    ProductReview,
     Refund,
 )
 from app.models.base import now_mysql_naive
@@ -872,7 +873,11 @@ class OrderService:
         grouped: dict[int, list[OrderItem]] = {}
         for item in items:
             grouped.setdefault(item.order_id, []).append(item)
-        return [self._build_order_response(order, grouped.get(order.id, [])) for order in orders]
+        review_ratings = await self._review_ratings(session, order_ids)
+        return [
+            self._build_order_response(order, grouped.get(order.id, []), review_ratings)
+            for order in orders
+        ]
 
     async def request_refund(
         self, session: AsyncSession, *, user_id: int, order_id: int, req: RefundCreateRequest
@@ -1019,7 +1024,11 @@ class OrderService:
         grouped: dict[int, list[OrderItem]] = {}
         for item in items:
             grouped.setdefault(item.order_id, []).append(item)
-        return [self._build_order_response(order, grouped.get(order.id, [])) for order in orders]
+        review_ratings = await self._review_ratings(session, order_ids)
+        return [
+            self._build_order_response(order, grouped.get(order.id, []), review_ratings)
+            for order in orders
+        ]
 
     async def list_merchant_refunds(
         self, session: AsyncSession, *, merchant_shop_number: int, limit: int = 50
@@ -1397,16 +1406,37 @@ class OrderService:
             )
         return snapshots, _money(original_amount)
 
+    @staticmethod
+    async def _review_ratings(
+        session: AsyncSession, order_ids: list[int]
+    ) -> dict[tuple[int, int], int]:
+        """Load review ratings for many orders in one query keyed by (order, product)."""
+        if not order_ids:
+            return {}
+        rows = (
+            await session.execute(
+                select(
+                    ProductReview.order_id, ProductReview.product_id, ProductReview.rating
+                ).where(ProductReview.order_id.in_(order_ids))
+            )
+        ).all()
+        return {(int(row[0]), int(row[1])): int(row[2]) for row in rows}
+
     async def _order_to_response(self, session: AsyncSession, order: Order) -> OrderResponse:
         items = (
             await session.scalars(
                 select(OrderItem).where(OrderItem.order_id == order.id).order_by(OrderItem.id.asc())
             )
         ).all()
-        return self._build_order_response(order, list(items))
+        review_ratings = await self._review_ratings(session, [order.id])
+        return self._build_order_response(order, list(items), review_ratings)
 
     @staticmethod
-    def _build_order_response(order: Order, items: list[OrderItem]) -> OrderResponse:
+    def _build_order_response(
+        order: Order,
+        items: list[OrderItem],
+        review_ratings: dict[tuple[int, int], int],
+    ) -> OrderResponse:
         return OrderResponse(
             order_id=str(order.id),
             user_id=str(order.user_id),
@@ -1435,6 +1465,8 @@ class OrderService:
                     unit_price_snapshot=item.unit_price_snapshot,
                     quantity=item.quantity,
                     subtotal=item.subtotal,
+                    reviewed=(order.id, item.product_id) in review_ratings,
+                    review_rating=review_ratings.get((order.id, item.product_id)),
                 )
                 for item in items
             ],

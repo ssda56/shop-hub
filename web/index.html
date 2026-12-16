@@ -442,6 +442,7 @@
           </button>
           <div class="flex flex-wrap items-center gap-2 text-xs">
             <span id="product-detail-stock" class="rounded-full bg-surface px-2.5 py-1 font-semibold text-muted">库存加载中</span>
+            <button id="product-detail-rating-summary" type="button" class="inline-flex min-h-[32px] max-w-full flex-wrap items-center gap-x-1 gap-y-0.5 rounded-full border border-[#FDE68A] bg-[#FFFBEB] px-3 py-1 text-xs font-medium text-[#92400E] token-transition hover:border-[#F59E0B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FCD34D]">评价加载中…</button>
             <span class="rounded-full bg-surface px-2.5 py-1 text-muted">支持 7 天无理由退货</span>
             <span class="rounded-full bg-surface px-2.5 py-1 text-muted">商家直发</span>
           </div>
@@ -496,6 +497,49 @@
           </table>
         </div>
       </div>
+
+      <section id="product-detail-reviews" class="scroll-mt-24 rounded-2xl border border-line bg-white p-4 soft-shadow sm:p-6" aria-labelledby="product-detail-reviews-title">
+        <div class="flex flex-wrap items-end justify-between gap-2">
+          <div class="min-w-0">
+            <h2 id="product-detail-reviews-title" class="text-base font-bold text-ink sm:text-lg">买家评价</h2>
+            <p class="mt-1 text-xs text-muted">来自已完成订单买家的真实分享</p>
+          </div>
+          <span id="product-detail-reviews-total" class="rounded-full bg-surface px-3 py-1 text-xs font-medium text-muted">共 0 条评价</span>
+        </div>
+        <div id="product-detail-review-overview" class="mt-4 grid min-w-0 gap-3 sm:grid-cols-[minmax(0,150px)_minmax(0,170px)_minmax(0,1fr)]">
+          <div class="min-w-0 rounded-2xl border border-[#BBF7D0] bg-[#F0FDF4] p-4">
+            <div class="text-xs font-medium text-[#166534]">好评率</div>
+            <div id="product-detail-review-positive-rate" class="mt-2 break-words text-3xl font-bold leading-none tracking-tight text-[#166534]">—</div>
+            <div class="mt-2 text-[11px] leading-relaxed text-[#166534]/80">4～5 星评价占比</div>
+          </div>
+          <div class="min-w-0 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] p-4">
+            <div class="text-xs font-medium text-[#92400E]">平均分</div>
+            <div class="mt-2 flex flex-wrap items-baseline gap-1">
+              <span id="product-detail-review-avg" class="text-3xl font-bold leading-none tracking-tight text-[#92400E]">—</span>
+              <span class="text-xs font-medium text-[#92400E]/70">/ 5</span>
+            </div>
+            <div id="product-detail-review-stars" class="mt-2 inline-flex flex-wrap items-center gap-0.5 text-base leading-none" aria-label="平均星级"></div>
+            <div id="product-detail-review-count" class="mt-1.5 text-[11px] leading-relaxed text-[#92400E]/80">暂无评价</div>
+          </div>
+          <div class="min-w-0 rounded-2xl border border-line bg-surface p-4">
+            <div class="text-xs font-medium text-muted">星级分布</div>
+            <div id="product-detail-review-distribution" class="mt-3 space-y-2"></div>
+          </div>
+        </div>
+        <div id="product-detail-review-filters" class="mt-5 flex flex-wrap gap-2" role="group" aria-label="评价筛选">
+          <button type="button" data-product-review-filter="all" aria-pressed="true" class="rounded-full border border-brand bg-brand px-3 py-1.5 text-xs font-medium text-white token-transition">全部</button>
+          <button type="button" data-product-review-filter="positive" aria-pressed="false" class="rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand">好评</button>
+          <button type="button" data-product-review-filter="neutral" aria-pressed="false" class="rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand">中评</button>
+          <button type="button" data-product-review-filter="negative" aria-pressed="false" class="rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand">差评</button>
+        </div>
+        <div id="product-detail-review-list" class="mt-4 space-y-3"></div>
+        <div id="product-detail-review-empty" class="mt-4 rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">正在加载买家评价…</div>
+        <div id="product-detail-review-pagination" class="mt-4 hidden flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+          <button id="product-detail-reviews-prev" type="button" class="inline-flex min-h-[36px] items-center justify-center rounded-full border border-line bg-white px-4 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-40">上一页</button>
+          <span id="product-detail-reviews-page" class="text-xs font-medium text-muted">第 1 / 1 页</span>
+          <button id="product-detail-reviews-next" type="button" class="inline-flex min-h-[36px] items-center justify-center rounded-full border border-line bg-white px-4 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-40">下一页</button>
+        </div>
+      </section>
     </section>
 
     <section id="view-cashier" data-view-panel="cashier" class="hidden space-y-6">
@@ -733,6 +777,40 @@
           </datalist>
           <div id="merchant-order-list" class="mt-4 space-y-3"></div>
           <div id="merchant-order-empty" class="mt-4 hidden rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">暂无符合条件的订单。</div>
+        </div>
+        <div id="merchant-reviews-module" class="scroll-mt-24 rounded-2xl border border-line bg-white p-4 soft-shadow sm:p-5">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-lg font-bold text-ink">商品评价与回复</h2>
+                <span id="merchant-reviews-pending-badge" class="rounded-full bg-dealSoft px-2.5 py-1 text-[11px] font-bold text-deal">待回复 —</span>
+              </div>
+              <p class="mt-0.5 text-xs leading-relaxed text-muted">仅展示当前登录店铺的评价；回复会同步展示在商品详情页</p>
+            </div>
+            <button id="merchant-reviews-refresh" type="button" class="inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-full border border-line px-4 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-60">刷新</button>
+          </div>
+          <div class="mt-4 flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <div id="merchant-review-reply-filters" class="flex flex-wrap gap-2" role="group" aria-label="回复状态筛选">
+              <button type="button" data-merchant-review-reply-status="all" aria-pressed="true" class="rounded-full border border-brand bg-brand px-3 py-1.5 text-xs font-medium text-white token-transition">全部</button>
+              <button type="button" data-merchant-review-reply-status="pending" aria-pressed="false" class="rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand">待回复</button>
+              <button type="button" data-merchant-review-reply-status="replied" aria-pressed="false" class="rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand">已回复</button>
+            </div>
+            <label class="flex min-w-0 items-center gap-2 text-xs text-muted">星级
+              <select id="merchant-review-rating-filter" class="min-w-0 rounded-lg border border-line bg-white px-3 py-1.5 text-base font-normal text-ink outline-none focus:border-brand sm:text-sm">
+                <option value="all">全部星级</option>
+                <option value="positive">好评（4～5★）</option>
+                <option value="neutral">中评（3★）</option>
+                <option value="negative">差评（1～2★）</option>
+              </select>
+            </label>
+          </div>
+          <div id="merchant-review-list" class="mt-4 space-y-3"></div>
+          <div id="merchant-review-empty" class="mt-4 hidden rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">暂无符合条件的评价。</div>
+          <div id="merchant-reviews-pagination" class="mt-4 hidden flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+            <button id="merchant-reviews-prev" type="button" class="inline-flex min-h-[36px] items-center justify-center rounded-full border border-line bg-white px-4 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-40">上一页</button>
+            <span id="merchant-reviews-page" class="text-xs font-medium text-muted">第 1 / 1 页</span>
+            <button id="merchant-reviews-next" type="button" class="inline-flex min-h-[36px] items-center justify-center rounded-full border border-line bg-white px-4 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-40">下一页</button>
+          </div>
         </div>
         <div id="merchant-chat-module" class="rounded-2xl border border-line bg-white p-5 soft-shadow">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1039,6 +1117,43 @@
     </div>
   </div>
 
+  <div id="review-modal" class="fixed inset-0 z-[65] hidden items-center justify-center bg-black/30 p-4" role="dialog" aria-modal="true" aria-labelledby="review-modal-title">
+    <div class="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 soft-shadow sm:p-6">
+      <div class="flex items-center justify-between gap-2">
+        <h2 id="review-modal-title" class="text-lg font-bold text-ink">评价商品</h2>
+        <button id="review-modal-close" type="button" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface text-lg text-ink token-transition hover:bg-line" aria-label="关闭评价弹窗">✕</button>
+      </div>
+      <p id="review-product-title" class="mt-2 break-words text-sm font-semibold text-ink">—</p>
+      <form id="review-form" class="mt-4 space-y-4" novalidate>
+        <fieldset>
+          <legend class="text-xs font-medium text-muted">评分 <span id="review-rating-label" class="ml-1 text-[#92400E]">请选择 1～5 星评分</span></legend>
+          <div class="mt-2 grid grid-cols-5 gap-1.5 sm:gap-2" role="group" aria-label="选择 1 到 5 星评分">
+            <button id="review-rating-1" type="button" data-review-rating="1" aria-label="1 星" aria-pressed="false" class="flex min-h-[44px] items-center justify-center rounded-xl border border-line bg-white px-1 text-xs font-semibold text-muted token-transition hover:border-[#F59E0B] hover:text-[#B45309] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FCD34D]">1★</button>
+            <button id="review-rating-2" type="button" data-review-rating="2" aria-label="2 星" aria-pressed="false" class="flex min-h-[44px] items-center justify-center rounded-xl border border-line bg-white px-1 text-xs font-semibold text-muted token-transition hover:border-[#F59E0B] hover:text-[#B45309] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FCD34D]">2★</button>
+            <button id="review-rating-3" type="button" data-review-rating="3" aria-label="3 星" aria-pressed="false" class="flex min-h-[44px] items-center justify-center rounded-xl border border-line bg-white px-1 text-xs font-semibold text-muted token-transition hover:border-[#F59E0B] hover:text-[#B45309] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FCD34D]">3★</button>
+            <button id="review-rating-4" type="button" data-review-rating="4" aria-label="4 星" aria-pressed="false" class="flex min-h-[44px] items-center justify-center rounded-xl border border-line bg-white px-1 text-xs font-semibold text-muted token-transition hover:border-[#F59E0B] hover:text-[#B45309] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FCD34D]">4★</button>
+            <button id="review-rating-5" type="button" data-review-rating="5" aria-label="5 星" aria-pressed="false" class="flex min-h-[44px] items-center justify-center rounded-xl border border-line bg-white px-1 text-xs font-semibold text-muted token-transition hover:border-[#F59E0B] hover:text-[#B45309] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FCD34D]">5★</button>
+          </div>
+        </fieldset>
+        <label class="block text-xs font-medium text-muted">评价文字
+          <textarea id="review-content" required maxlength="500" rows="4" placeholder="说说商品的使用感受，帮助其他买家参考（1～500 字）" class="mt-1 w-full resize-y rounded-lg border border-line px-3 py-2 text-base text-ink outline-none focus:border-brand sm:text-sm"></textarea>
+        </label>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <label class="flex min-h-[32px] items-center gap-2 text-xs text-muted">
+            <input id="review-anonymous" type="checkbox" class="h-4 w-4 rounded border-line text-base accent-brand sm:text-sm" />
+            匿名评价（隐藏头像并脱敏显示名称）
+          </label>
+          <span id="review-content-count" class="shrink-0 text-[11px] tabular-nums text-muted">0 / 500</span>
+        </div>
+        <p id="review-form-error" class="hidden break-words rounded-lg bg-[#FEF2F2] px-3 py-2 text-xs leading-relaxed text-[#991B1B]"></p>
+        <div class="flex flex-wrap gap-2">
+          <button id="review-submit-btn" type="submit" class="inline-flex min-h-[42px] flex-1 items-center justify-center rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white token-transition hover:bg-brandHover disabled:cursor-not-allowed disabled:opacity-50">提交评价</button>
+          <button id="review-cancel-btn" type="button" class="inline-flex min-h-[42px] items-center justify-center rounded-full border border-line bg-white px-5 py-2.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand">取消</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="toast-container" class="pointer-events-none fixed bottom-5 right-5 z-[70] flex w-[min(22rem,calc(100vw-2.5rem))] flex-col gap-2"></div>
 
   <script>
@@ -1085,6 +1200,8 @@
       };
       const CATALOG_PAGE_SIZE = 8;
       const CATALOG_PAGE_SIZE_OPTIONS = [8, 12, 16];
+      const PRODUCT_REVIEW_PAGE_SIZE = 5;
+      const MERCHANT_REVIEW_PAGE_SIZE = 5;
       const PROFILE_TABS = ["orders", "coupons", "favorites", "history", "addresses", "account"];
       const ROLE_LABELS = { BUYER: "买家", MERCHANT: "商家", ADMIN: "管理员" };
       const COUPON_STATUS_LABELS = { UNUSED: "未使用", LOCKED: "使用中(锁定)", USED: "已使用", EXPIRED: "已过期" };
@@ -1138,6 +1255,24 @@
         merchantDashboard: null,
         merchantDashboardLoading: false,
         merchantDashboardRequestSeq: 0,
+        productDetailReviews: null,
+        productDetailReviewsError: "",
+        productDetailReviewsLoading: false,
+        productDetailReviewsRequestSeq: 0,
+        productDetailReviewFilter: "all",
+        productDetailReviewPage: 1,
+        reviewModalOrderId: null,
+        reviewModalProductId: null,
+        reviewModalProductTitle: "",
+        reviewModalRating: 0,
+        reviewModalSubmitting: false,
+        merchantReviews: null,
+        merchantReviewsError: "",
+        merchantReviewsLoading: false,
+        merchantReviewsRequestSeq: 0,
+        merchantReviewReplyStatus: "all",
+        merchantReviewRatingFilter: "all",
+        merchantReviewPage: 1,
         cart: [],
         addresses: [],
         orders: [],
@@ -1552,6 +1687,8 @@
         state.token = token;
         state.user = user;
         resetMerchantDashboard();
+        resetMerchantReviews();
+        closeReviewModal(true);
         localStorage.setItem(TOKEN_KEY, token);
         localStorage.setItem(USER_KEY, JSON.stringify(user));
         state.previews = {};
@@ -1572,6 +1709,8 @@
         state.token = "";
         state.user = null;
         resetMerchantDashboard();
+        resetMerchantReviews();
+        closeReviewModal(true);
         localStorage.removeItem(TOKEN_KEY);
         localStorage.removeItem(USER_KEY);
         resetChatState();
@@ -1683,6 +1822,233 @@
         byId("profile-password-form").reset();
         switchView("buyer");
         showToast("已退出登录", "info");
+      }
+
+      function resetMerchantReviews() {
+        state.merchantReviewsRequestSeq += 1;
+        state.merchantReviews = null;
+        state.merchantReviewsError = "";
+        state.merchantReviewsLoading = false;
+        state.merchantReviewReplyStatus = "all";
+        state.merchantReviewRatingFilter = "all";
+        state.merchantReviewPage = 1;
+        const ratingSelect = byId("merchant-review-rating-filter");
+        if (ratingSelect) {
+          ratingSelect.value = "all";
+        }
+        renderMerchantReviews();
+      }
+
+      function renderMerchantReviewFilters() {
+        document.querySelectorAll("[data-merchant-review-reply-status]").forEach(function (button) {
+          const active = button.dataset.merchantReviewReplyStatus === state.merchantReviewReplyStatus;
+          button.setAttribute("aria-pressed", active ? "true" : "false");
+          button.className = "rounded-full border px-3 py-1.5 text-xs font-medium token-transition " + (active ? "border-brand bg-brand text-white" : "border-line bg-white text-ink hover:border-brand hover:text-brand");
+        });
+        const ratingSelect = byId("merchant-review-rating-filter");
+        if (ratingSelect && ratingSelect.value !== state.merchantReviewRatingFilter) {
+          ratingSelect.value = state.merchantReviewRatingFilter;
+        }
+      }
+
+      function renderMerchantReviews() {
+        renderMerchantReviewFilters();
+        const list = byId("merchant-review-list");
+        const empty = byId("merchant-review-empty");
+        const pagination = byId("merchant-reviews-pagination");
+        const badge = byId("merchant-reviews-pending-badge");
+        const refreshButton = byId("merchant-reviews-refresh");
+        clearNode(list);
+        const data = state.merchantReviews;
+        const loading = Boolean(state.merchantReviewsLoading);
+        refreshButton.disabled = loading;
+        refreshButton.textContent = loading ? "刷新中…" : "刷新";
+        if (!data) {
+          badge.textContent = "待回复 —";
+          badge.className = "rounded-full bg-surface px-2.5 py-1 text-[11px] font-bold text-muted";
+        } else {
+          const pendingCount = Math.max(0, Number(data.pending_reply_count) || 0);
+          badge.textContent = "待回复 " + pendingCount;
+          badge.className = "rounded-full px-2.5 py-1 text-[11px] font-bold " + (pendingCount > 0 ? "bg-dealSoft text-deal" : "bg-[#F0FDF4] text-success");
+        }
+        if (!data) {
+          empty.textContent = loading ? "正在加载商品评价…" : (state.merchantReviewsError ? "评价加载失败：" + state.merchantReviewsError : "暂无商品评价。");
+          empty.classList.remove("hidden");
+          pagination.style.display = "none";
+          return;
+        }
+        const items = data.items || [];
+        if (!items.length) {
+          empty.textContent = state.merchantReviewReplyStatus !== "all" || state.merchantReviewRatingFilter !== "all" ? "暂无符合筛选条件的评价。" : "暂无商品评价。";
+          empty.classList.remove("hidden");
+        } else {
+          empty.classList.add("hidden");
+          items.forEach(function (review) { list.appendChild(buildMerchantReviewCard(review)); });
+        }
+        const total = Number(data.total || 0);
+        const pageSize = Math.max(1, Number(data.page_size || MERCHANT_REVIEW_PAGE_SIZE));
+        const pageCount = Math.max(1, Math.ceil(total / pageSize));
+        pagination.style.display = total > 0 ? "flex" : "none";
+        byId("merchant-reviews-page").textContent = "第 " + Number(data.page || 1) + " / " + pageCount + " 页 · 共 " + total + " 条评价";
+        byId("merchant-reviews-prev").disabled = loading || Number(data.page || 1) <= 1;
+        byId("merchant-reviews-next").disabled = loading || !data.has_more;
+      }
+
+      async function loadMerchantReviews() {
+        if (!isMerchant()) {
+          resetMerchantReviews();
+          return;
+        }
+        const requestSeq = state.merchantReviewsRequestSeq + 1;
+        state.merchantReviewsRequestSeq = requestSeq;
+        state.merchantReviewsLoading = true;
+        state.merchantReviewsError = "";
+        renderMerchantReviews();
+        const params = new URLSearchParams();
+        params.set("reply_status", state.merchantReviewReplyStatus || "all");
+        params.set("rating_filter", state.merchantReviewRatingFilter || "all");
+        params.set("page", String(Math.max(1, Number(state.merchantReviewPage) || 1)));
+        params.set("page_size", String(MERCHANT_REVIEW_PAGE_SIZE));
+        const isCurrentRequest = function () {
+          return requestSeq === state.merchantReviewsRequestSeq && isMerchant();
+        };
+        try {
+          const data = await api("/api/v1/merchant/reviews?" + params.toString());
+          if (!isCurrentRequest()) {
+            return;
+          }
+          state.merchantReviews = data;
+        } catch (error) {
+          if (!isCurrentRequest()) {
+            return;
+          }
+          state.merchantReviews = null;
+          state.merchantReviewsError = error && error.message ? error.message : "网络异常";
+          showToast("商品评价加载失败：" + state.merchantReviewsError, "error");
+        } finally {
+          if (isCurrentRequest()) {
+            state.merchantReviewsLoading = false;
+            renderMerchantReviews();
+          }
+        }
+      }
+
+      function buildMerchantReviewCard(review) {
+        const card = createEl("article", "rounded-2xl border border-line bg-white p-4");
+        const top = createEl("div", "flex min-w-0 items-start gap-3");
+        const thumb = createEl("div", "flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface");
+        if (review.product_image_url) {
+          const image = createEl("img", "h-14 w-14 object-contain rounded-xl bg-surface");
+          image.src = review.product_image_url;
+          image.alt = review.product_title || "商品";
+          image.setAttribute("loading", "lazy");
+          image.onerror = function () { image.remove(); thumb.appendChild(productIcon(review.product_title, "h-10 w-10")); };
+          thumb.appendChild(image);
+        } else {
+          thumb.appendChild(productIcon(review.product_title, "h-10 w-10"));
+        }
+        top.appendChild(thumb);
+        const main = createEl("div", "min-w-0 flex-1");
+        main.appendChild(createEl("div", "break-words text-sm font-semibold text-ink", review.product_title || "商品已下架"));
+        const meta = createEl("div", "mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted");
+        const stars = createEl("span", "inline-flex items-center gap-0.5 text-sm leading-none");
+        renderReviewStars(stars, review.rating);
+        meta.appendChild(stars);
+        meta.appendChild(createEl("span", "font-medium text-[#92400E]", Number(review.rating) + " 星"));
+        meta.appendChild(createEl("span", "", formatOrderTime(review.created_at)));
+        meta.appendChild(createEl("span", "break-all", "订单 #" + review.order_id));
+        main.appendChild(meta);
+        const reviewer = createEl("div", "mt-2 flex min-w-0 items-center gap-2");
+        reviewer.appendChild(buildReviewerAvatar(review, "h-7 w-7"));
+        reviewer.appendChild(createEl("span", "break-words text-xs font-medium text-ink", review.reviewer_name || "匿名用户"));
+        if (review.is_anonymous) {
+          reviewer.appendChild(createEl("span", "rounded-full bg-surface px-2 py-0.5 text-[10px] text-muted", "匿名评价"));
+        }
+        main.appendChild(reviewer);
+        main.appendChild(createEl("p", "mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink", review.content || ""));
+        if (review.merchant_reply) {
+          const reply = createEl("div", "mt-3 rounded-xl border border-[#C7D2FE] bg-[#EEF2FF] p-3");
+          const replyHeader = createEl("div", "flex flex-wrap items-center justify-between gap-2");
+          replyHeader.appendChild(createEl("span", "text-xs font-semibold text-brand", "商家回复"));
+          if (review.merchant_replied_at) {
+            replyHeader.appendChild(createEl("span", "text-[11px] text-muted", formatOrderTime(review.merchant_replied_at)));
+          }
+          reply.appendChild(replyHeader);
+          reply.appendChild(createEl("p", "mt-1.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-ink", review.merchant_reply));
+          main.appendChild(reply);
+        }
+        const replyForm = createEl("form", "mt-3 rounded-xl border border-line bg-surface p-3");
+        replyForm.setAttribute("data-merchant-reply-form", String(review.review_id));
+        const replyLabel = createEl("label", "block text-xs font-medium text-muted", review.merchant_reply ? "编辑回复" : "回复买家");
+        const replyInput = createEl("textarea", "mt-1.5 w-full resize-y rounded-lg border border-line bg-white px-3 py-2 text-base text-ink outline-none focus:border-brand sm:text-sm");
+        replyInput.rows = 2;
+        replyInput.maxLength = 500;
+        replyInput.required = true;
+        replyInput.placeholder = "用真诚的回复回应买家，最多 500 字";
+        replyInput.value = review.merchant_reply || "";
+        replyInput.setAttribute("data-merchant-reply-input", String(review.review_id));
+        replyInput.setAttribute("aria-label", "回复或编辑评价 " + review.review_id);
+        replyLabel.appendChild(replyInput);
+        replyForm.appendChild(replyLabel);
+        const replyFooter = createEl("div", "mt-2 flex flex-wrap items-center justify-between gap-2");
+        replyFooter.appendChild(createEl("span", "text-[11px] leading-relaxed text-muted", review.merchant_reply ? "提交后将更新现有回复" : "回复会公开展示在商品详情页"));
+        const replyButton = createEl("button", "inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-full bg-brand px-4 py-1.5 text-xs font-semibold text-white token-transition hover:bg-brandHover disabled:cursor-not-allowed disabled:opacity-50", review.merchant_reply ? "更新回复" : "提交回复");
+        replyButton.type = "submit";
+        replyButton.setAttribute("data-merchant-reply-submit", String(review.review_id));
+        replyFooter.appendChild(replyButton);
+        replyForm.appendChild(replyFooter);
+        replyForm.addEventListener("submit", function (event) {
+          event.preventDefault();
+          submitMerchantReply(review.review_id, replyInput.value, replyButton);
+        });
+        main.appendChild(replyForm);
+        top.appendChild(main);
+        card.appendChild(top);
+        return card;
+      }
+
+      async function submitMerchantReply(reviewId, rawText, button) {
+        if (!isMerchant()) {
+          return;
+        }
+        const reply = String(rawText || "").trim();
+        const replyForm = button.form || button.closest("form");
+        const replyInput = replyForm ? replyForm.querySelector("[data-merchant-reply-input]") : null;
+        if (!reply) {
+          showToast("回复内容不能为空", "warning");
+          if (replyInput) {
+            replyInput.focus();
+          }
+          return;
+        }
+        if (reply.length > 500) {
+          showToast("回复内容最多 500 字", "warning");
+          if (replyInput) {
+            replyInput.focus();
+          }
+          return;
+        }
+        const previousText = button.textContent;
+        button.disabled = true;
+        button.textContent = "提交中…";
+        if (replyInput) {
+          replyInput.disabled = true;
+        }
+        try {
+          await api("/api/v1/merchant/reviews/" + encodeURIComponent(String(reviewId)) + "/reply", {
+            method: "POST",
+            body: { reply: reply },
+          });
+          showToast("评价回复已保存", "success");
+          await loadMerchantReviews();
+        } catch (error) {
+          button.disabled = false;
+          button.textContent = previousText;
+          if (replyInput) {
+            replyInput.disabled = false;
+          }
+          showToast("回复提交失败：" + (error && error.message ? error.message : "网络异常"), "error");
+        }
       }
 
       function loadMerchantProducts() {
@@ -3464,7 +3830,7 @@
           renderProfileHistory();
         }
         if (isMerchant()) {
-          tasks.push(loadMerchantProducts(), loadMerchantRefunds(), loadMerchantOrders(), loadMerchantDashboard());
+          tasks.push(loadMerchantProducts(), loadMerchantRefunds(), loadMerchantOrders(), loadMerchantDashboard(), loadMerchantReviews());
         } else {
           state.merchantProducts = [];
           state.refunds = [];
@@ -3473,6 +3839,7 @@
           state.merchantShipSubmitting = false;
           state.merchantOrdersRequestSeq += 1;
           resetMerchantDashboard();
+          resetMerchantReviews();
           renderMerchantProducts();
           renderMerchantRefunds();
           renderMerchantOrders();
@@ -3743,6 +4110,7 @@
         }
         state.productDetail = product;
         state.productDetailQuantity = 1;
+        resetProductDetailReviews();
         renderProductDetail();
         switchView("product-detail");
         if (opts.pushHistory !== false) {
@@ -3756,6 +4124,7 @@
         }
         reportBrowseHistory(product.id);
         window.scrollTo(0, 0);
+        loadProductDetailReviews(product.id);
       }
 
       async function loadProductDetail(productId) {
@@ -3784,6 +4153,359 @@
         addToCart(state.productDetail, state.productDetailQuantity);
       }
 
+      function renderReviewStars(container, rating) {
+        clearNode(container);
+        const normalized = Math.max(0, Math.min(5, Number(rating) || 0));
+        const rounded = Math.round(normalized);
+        for (let index = 1; index <= 5; index += 1) {
+          container.appendChild(createEl("span", index <= rounded ? "text-[#F59E0B]" : "text-[#D1D5DB]", "★"));
+        }
+        container.setAttribute("aria-label", rounded > 0 ? "评分 " + normalized.toFixed(1) + " 星" : "暂无评分");
+      }
+
+      function buildReviewerAvatar(review, sizeClass) {
+        const avatar = createEl("div", "flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#EEF2FF] text-xs font-semibold text-brand " + (sizeClass || "h-9 w-9"));
+        const name = String(review.reviewer_name || "评");
+        const initial = Array.from(name)[0] || "评";
+        if (review.reviewer_avatar_url) {
+          const image = createEl("img", "h-full w-full object-cover");
+          image.src = review.reviewer_avatar_url;
+          image.alt = name + "的头像";
+          image.onerror = function () { image.remove(); avatar.textContent = initial; };
+          avatar.appendChild(image);
+        } else {
+          avatar.textContent = initial;
+        }
+        return avatar;
+      }
+
+      function renderProductDetailReviewSummary() {
+        const button = byId("product-detail-rating-summary");
+        if (!button) {
+          return;
+        }
+        if (!state.productDetail) {
+          button.textContent = "暂无评分";
+          button.setAttribute("aria-label", "暂无评分");
+          return;
+        }
+        const data = state.productDetailReviews;
+        const summary = data && data.summary ? data.summary : null;
+        if (!summary) {
+          button.textContent = state.productDetailReviewsError ? "暂无评分" : "评价加载中…";
+          button.setAttribute("aria-label", state.productDetailReviewsError ? "评价加载失败，暂无评分" : "正在加载评分");
+          return;
+        }
+        if (!summary.review_count) {
+          button.textContent = "暂无评分 · 0 条评价";
+          button.setAttribute("aria-label", "暂无评价，点击查看评价区");
+          return;
+        }
+        const average = summary.avg_rating === null || summary.avg_rating === undefined ? "—" : Number(summary.avg_rating).toFixed(1);
+        const positive = summary.positive_rate === null || summary.positive_rate === undefined ? "—" : summary.positive_rate + "%";
+        clearNode(button);
+        const stars = createEl("span", "inline-flex items-center gap-0.5 leading-none");
+        renderReviewStars(stars, summary.avg_rating);
+        button.appendChild(stars);
+        button.appendChild(createEl("span", "", average + " 分 · 好评率 " + positive + " · " + summary.review_count + " 条评价"));
+        button.setAttribute("aria-label", "平均 " + average + " 分，好评率 " + positive + "，" + summary.review_count + " 条评价，点击查看评价区");
+      }
+
+      function resetProductDetailReviews() {
+        state.productDetailReviewsRequestSeq += 1;
+        state.productDetailReviews = null;
+        state.productDetailReviewsError = "";
+        state.productDetailReviewsLoading = false;
+        state.productDetailReviewFilter = "all";
+        state.productDetailReviewPage = 1;
+        renderProductDetailReviews();
+      }
+
+      function buildProductReviewCard(review) {
+        const card = createEl("article", "rounded-2xl border border-line bg-white p-4");
+        const header = createEl("div", "flex flex-wrap items-start justify-between gap-2");
+        const reviewer = createEl("div", "flex min-w-0 items-center gap-2");
+        reviewer.appendChild(buildReviewerAvatar(review, "h-9 w-9"));
+        const identity = createEl("div", "min-w-0");
+        const nameLine = createEl("div", "flex flex-wrap items-center gap-2");
+        nameLine.appendChild(createEl("span", "break-words text-sm font-semibold text-ink", review.reviewer_name || "匿名用户"));
+        if (review.is_anonymous) {
+          nameLine.appendChild(createEl("span", "rounded-full bg-surface px-2 py-0.5 text-[10px] font-medium text-muted", "匿名评价"));
+        }
+        identity.appendChild(nameLine);
+        identity.appendChild(createEl("div", "mt-0.5 text-[11px] text-muted", formatOrderTime(review.created_at)));
+        reviewer.appendChild(identity);
+        header.appendChild(reviewer);
+        const stars = createEl("span", "inline-flex shrink-0 items-center gap-0.5 text-base leading-none");
+        renderReviewStars(stars, review.rating);
+        header.appendChild(stars);
+        card.appendChild(header);
+        card.appendChild(createEl("p", "mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink", review.content || ""));
+        if (review.merchant_reply) {
+          const reply = createEl("div", "mt-3 rounded-xl border border-[#C7D2FE] bg-[#EEF2FF] p-3");
+          const replyHeader = createEl("div", "flex flex-wrap items-center justify-between gap-2");
+          replyHeader.appendChild(createEl("span", "text-xs font-semibold text-brand", "商家回复"));
+          if (review.merchant_replied_at) {
+            replyHeader.appendChild(createEl("span", "text-[11px] text-muted", formatOrderTime(review.merchant_replied_at)));
+          }
+          reply.appendChild(replyHeader);
+          reply.appendChild(createEl("p", "mt-1.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-ink", review.merchant_reply));
+          card.appendChild(reply);
+        }
+        return card;
+      }
+
+      function renderProductDetailReviews() {
+        renderProductDetailReviewSummary();
+        const data = state.productDetailReviews;
+        const summary = data && data.summary ? data.summary : null;
+        const loading = state.productDetailReviewsLoading;
+        const reviewTotal = summary ? Number(summary.review_count || 0) : 0;
+        byId("product-detail-reviews-total").textContent = "共 " + reviewTotal + " 条评价";
+        byId("product-detail-review-positive-rate").textContent = summary && summary.positive_rate !== null && summary.positive_rate !== undefined ? summary.positive_rate + "%" : "—";
+        byId("product-detail-review-avg").textContent = summary && summary.avg_rating !== null && summary.avg_rating !== undefined ? Number(summary.avg_rating).toFixed(1) : "—";
+        renderReviewStars(byId("product-detail-review-stars"), summary ? summary.avg_rating : 0);
+        byId("product-detail-review-count").textContent = summary ? (reviewTotal > 0 ? "基于 " + reviewTotal + " 条评价" : "暂无评价") : "暂无评价";
+        const distribution = byId("product-detail-review-distribution");
+        clearNode(distribution);
+        [5, 4, 3, 2, 1].forEach(function (rating) {
+          const count = summary && summary.rating_counts ? Number(summary.rating_counts[String(rating)] || 0) : 0;
+          const percentage = reviewTotal > 0 ? Math.round((count * 100) / reviewTotal) : 0;
+          const row = createEl("div", "flex min-w-0 items-center gap-2 text-xs");
+          row.appendChild(createEl("span", "w-7 shrink-0 font-medium text-muted", rating + "★"));
+          const track = createEl("div", "h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-[#E5E7EB]");
+          const fill = createEl("div", "h-full rounded-full bg-[#F59E0B]");
+          fill.style.width = percentage + "%";
+          track.appendChild(fill);
+          row.appendChild(track);
+          row.appendChild(createEl("span", "w-8 shrink-0 text-right tabular-nums text-muted", String(count)));
+          distribution.appendChild(row);
+        });
+        document.querySelectorAll("[data-product-review-filter]").forEach(function (button) {
+          const active = button.dataset.productReviewFilter === state.productDetailReviewFilter;
+          button.setAttribute("aria-pressed", active ? "true" : "false");
+          button.className = "rounded-full border px-3 py-1.5 text-xs font-medium token-transition " + (active ? "border-brand bg-brand text-white" : "border-line bg-white text-ink hover:border-brand hover:text-brand");
+        });
+        const list = byId("product-detail-review-list");
+        const empty = byId("product-detail-review-empty");
+        const pagination = byId("product-detail-review-pagination");
+        clearNode(list);
+        if (!data) {
+          empty.textContent = loading ? "正在加载买家评价…" : (state.productDetailReviewsError ? "评价加载失败：" + state.productDetailReviewsError : "暂无买家评价。");
+          empty.classList.remove("hidden");
+          pagination.style.display = "none";
+          return;
+        }
+        const items = data.items || [];
+        if (!items.length) {
+          empty.textContent = reviewTotal === 0 ? "还没有评价，购买并确认收货后可以分享使用体验。" : "暂无符合该筛选条件的评价，换个标签看看。";
+          empty.classList.remove("hidden");
+        } else {
+          empty.classList.add("hidden");
+          items.forEach(function (review) { list.appendChild(buildProductReviewCard(review)); });
+        }
+        const total = Number(data.total || 0);
+        const pageSize = Math.max(1, Number(data.page_size || PRODUCT_REVIEW_PAGE_SIZE));
+        const pageCount = Math.max(1, Math.ceil(total / pageSize));
+        pagination.style.display = total > 0 ? "flex" : "none";
+        byId("product-detail-reviews-page").textContent = "第 " + Number(data.page || 1) + " / " + pageCount + " 页 · 共 " + total + " 条评价";
+        byId("product-detail-reviews-prev").disabled = loading || Number(data.page || 1) <= 1;
+        byId("product-detail-reviews-next").disabled = loading || !data.has_more;
+      }
+
+      async function loadProductDetailReviews(productId) {
+        if (!state.productDetail || String(state.productDetail.id) !== String(productId)) {
+          return;
+        }
+        const requestSeq = state.productDetailReviewsRequestSeq + 1;
+        state.productDetailReviewsRequestSeq = requestSeq;
+        state.productDetailReviewsLoading = true;
+        state.productDetailReviewsError = "";
+        renderProductDetailReviews();
+        const params = new URLSearchParams();
+        params.set("filter", state.productDetailReviewFilter || "all");
+        params.set("page", String(Math.max(1, Number(state.productDetailReviewPage) || 1)));
+        params.set("page_size", String(PRODUCT_REVIEW_PAGE_SIZE));
+        const isCurrentRequest = function () {
+          return requestSeq === state.productDetailReviewsRequestSeq && state.productDetail && String(state.productDetail.id) === String(productId);
+        };
+        try {
+          const data = await api("/api/v1/products/" + encodeURIComponent(String(productId)) + "/reviews?" + params.toString(), { auth: false });
+          if (!isCurrentRequest()) {
+            return;
+          }
+          state.productDetailReviews = data;
+        } catch (error) {
+          if (!isCurrentRequest()) {
+            return;
+          }
+          state.productDetailReviews = null;
+          state.productDetailReviewsError = error && error.message ? error.message : "网络异常";
+          showToast("买家评价加载失败：" + state.productDetailReviewsError, "error");
+        } finally {
+          if (isCurrentRequest()) {
+            state.productDetailReviewsLoading = false;
+            renderProductDetailReviews();
+          }
+        }
+      }
+
+      function setReviewFormError(message) {
+        const node = byId("review-form-error");
+        node.textContent = message || "";
+        node.classList.toggle("hidden", !message);
+      }
+
+      function renderReviewRatingPicker() {
+        document.querySelectorAll("[data-review-rating]").forEach(function (button) {
+          const value = Number(button.dataset.reviewRating);
+          const highlighted = state.reviewModalRating > 0 && value <= state.reviewModalRating;
+          button.setAttribute("aria-pressed", value === state.reviewModalRating ? "true" : "false");
+          button.className = "flex min-h-[44px] items-center justify-center rounded-xl border px-1 text-xs font-semibold token-transition hover:border-[#F59E0B] hover:text-[#B45309] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FCD34D] " + (highlighted ? "border-[#F59E0B] bg-[#FFFBEB] text-[#B45309]" : "border-line bg-white text-muted");
+        });
+        byId("review-rating-label").textContent = state.reviewModalRating > 0 ? "已选 " + state.reviewModalRating + " 星" : "请选择 1～5 星评分";
+      }
+
+      function updateReviewContentCount() {
+        const value = byId("review-content").value || "";
+        byId("review-content-count").textContent = value.length + " / 500";
+      }
+
+      function openReviewModal(order, item) {
+        if (!order || !item) {
+          return;
+        }
+        state.reviewModalOrderId = String(order.order_id);
+        state.reviewModalProductId = String(item.product_id);
+        state.reviewModalProductTitle = item.title_snapshot || "商品";
+        state.reviewModalRating = 0;
+        state.reviewModalSubmitting = false;
+        byId("review-product-title").textContent = state.reviewModalProductTitle;
+        byId("review-form").reset();
+        setReviewFormError("");
+        renderReviewRatingPicker();
+        updateReviewContentCount();
+        const submit = byId("review-submit-btn");
+        submit.disabled = false;
+        submit.textContent = "提交评价";
+        const modal = byId("review-modal");
+        modal.classList.remove("hidden");
+        modal.style.display = "flex";
+        const firstStar = byId("review-rating-1");
+        if (firstStar) {
+          firstStar.focus();
+        }
+      }
+
+      function closeReviewModal(force) {
+        if (!force && state.reviewModalSubmitting) {
+          return;
+        }
+        const modal = byId("review-modal");
+        if (!modal) {
+          return;
+        }
+        modal.classList.add("hidden");
+        modal.style.display = "";
+        state.reviewModalOrderId = null;
+        state.reviewModalProductId = null;
+        state.reviewModalProductTitle = "";
+        state.reviewModalRating = 0;
+        state.reviewModalSubmitting = false;
+        const form = byId("review-form");
+        if (form) {
+          form.reset();
+        }
+        const error = byId("review-form-error");
+        if (error) {
+          error.textContent = "";
+          error.classList.add("hidden");
+        }
+        const submit = byId("review-submit-btn");
+        if (submit) {
+          submit.disabled = false;
+          submit.textContent = "提交评价";
+        }
+        if (byId("review-content-count")) {
+          byId("review-content-count").textContent = "0 / 500";
+        }
+        if (byId("review-rating-label")) {
+          renderReviewRatingPicker();
+        }
+      }
+
+      async function submitReviewForm(event) {
+        event.preventDefault();
+        if (state.reviewModalSubmitting) {
+          return;
+        }
+        const rating = Number(state.reviewModalRating || 0);
+        const content = byId("review-content").value.trim();
+        if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+          setReviewFormError("请先选择 1～5 星评分。");
+          showToast("请先选择 1～5 星评分", "warning");
+          return;
+        }
+        if (!content) {
+          setReviewFormError("请填写评价文字。");
+          showToast("请填写评价文字", "warning");
+          byId("review-content").focus();
+          return;
+        }
+        if (content.length > 500) {
+          setReviewFormError("评价文字最多 500 字。");
+          showToast("评价文字最多 500 字", "warning");
+          byId("review-content").focus();
+          return;
+        }
+        const orderId = state.reviewModalOrderId;
+        const productId = state.reviewModalProductId;
+        if (!orderId || !productId) {
+          return;
+        }
+        state.reviewModalSubmitting = true;
+        setReviewFormError("");
+        const submit = byId("review-submit-btn");
+        submit.disabled = true;
+        submit.textContent = "提交中…";
+        try {
+          const created = await api("/api/v1/orders/" + encodeURIComponent(orderId) + "/reviews", {
+            method: "POST",
+            body: {
+              product_id: String(productId),
+              rating: rating,
+              content: content,
+              is_anonymous: byId("review-anonymous").checked,
+            },
+          });
+          const order = (state.orders || []).find(function (item) { return String(item.order_id) === String(orderId); });
+          if (order) {
+            (order.items || []).forEach(function (item) {
+              if (String(item.product_id) === String(productId)) {
+                item.reviewed = true;
+                item.review_rating = Number(created.rating) || rating;
+              }
+            });
+          }
+          state.reviewModalSubmitting = false;
+          closeReviewModal(true);
+          renderOrders();
+          showToast("评价提交成功，感谢您的分享", "success");
+          if (state.productDetail && String(state.productDetail.id) === String(productId)) {
+            loadProductDetailReviews(state.productDetail.id);
+          }
+          await loadOrders();
+        } catch (error) {
+          state.reviewModalSubmitting = false;
+          submit.disabled = false;
+          submit.textContent = "提交评价";
+          setReviewFormError("提交失败：" + (error && error.message ? error.message : "网络异常"));
+          showToast("评价提交失败：" + (error && error.message ? error.message : "网络异常"), "error");
+          if (error && (error.status === 401 || error.status === 403)) {
+            closeReviewModal(true);
+          }
+        }
+      }
       function renderOrders() {
         const list = byId("order-list");
         clearNode(list);
@@ -3836,6 +4558,20 @@
           const info = createEl("div", "min-w-0 flex-1");
           info.appendChild(createEl("div", "break-words text-sm text-ink", item.title_snapshot || "商品"));
           info.appendChild(createEl("div", "mt-1 text-muted", money(item.unit_price_snapshot) + " × " + item.quantity));
+          if (item.reviewed) {
+            const badgeRow = createEl("div", "mt-2 flex flex-wrap items-center gap-2");
+            const rating = item.review_rating === null || item.review_rating === undefined ? "" : " " + item.review_rating;
+            badgeRow.appendChild(createEl("span", "inline-flex min-h-[28px] items-center rounded-full border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 py-1 text-[11px] font-semibold text-success", "已评价 ★" + rating));
+            info.appendChild(badgeRow);
+          } else if (order.status === "COMPLETED") {
+            const reviewRow = createEl("div", "mt-2 flex flex-wrap items-center gap-2");
+            const reviewButton = createEl("button", "inline-flex min-h-[34px] items-center justify-center rounded-full border border-[#F59E0B] bg-[#FFFBEB] px-3 py-1.5 text-xs font-semibold text-[#92400E] token-transition hover:bg-[#FEF3C7]", "去评价");
+            reviewButton.type = "button";
+            reviewButton.setAttribute("data-review-product-id", String(item.product_id));
+            reviewButton.addEventListener("click", function () { openReviewModal(order, item); });
+            reviewRow.appendChild(reviewButton);
+            info.appendChild(reviewRow);
+          }
           row.appendChild(info);
           row.appendChild(createEl("span", "shrink-0 font-medium text-ink", money(item.subtotal)));
           itemList.appendChild(row);
@@ -6169,6 +6905,7 @@
         if (leavingProductDetail) {
           state.productDetail = null;
           state.productDetailQuantity = 1;
+          resetProductDetailReviews();
           replaceProductDetailUrl(null);
         }
         if (leavingCashier) {
@@ -6197,6 +6934,7 @@
           loadMerchantRefunds();
           loadMerchantOrders();
           loadMerchantDashboard();
+          loadMerchantReviews();
         }
         if (target === "buyer" && previousView !== "buyer") {
           syncCatalogPageUrl(Math.max(1, Number(state.catalogPage) || 1), { pushHistory: false });
@@ -6241,6 +6979,104 @@
         byId("profile-password-form").addEventListener("submit", submitProfilePassword);
         byId("product-detail-favorite-btn").addEventListener("click", function () {
           toggleFavorite(state.productDetail);
+        });
+        byId("product-detail-rating-summary").addEventListener("click", function () {
+          const section = byId("product-detail-reviews");
+          if (section) {
+            section.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
+        });
+        document.querySelectorAll("[data-product-review-filter]").forEach(function (button) {
+          button.addEventListener("click", function () {
+            const filterValue = button.dataset.productReviewFilter || "all";
+            if (!state.productDetail || state.productDetailReviewFilter === filterValue) {
+              return;
+            }
+            state.productDetailReviewFilter = filterValue;
+            state.productDetailReviewPage = 1;
+            loadProductDetailReviews(state.productDetail.id);
+          });
+        });
+        byId("product-detail-reviews-prev").addEventListener("click", function () {
+          if (!state.productDetail || state.productDetailReviewsLoading || state.productDetailReviewPage <= 1) {
+            return;
+          }
+          state.productDetailReviewPage -= 1;
+          loadProductDetailReviews(state.productDetail.id);
+        });
+        byId("product-detail-reviews-next").addEventListener("click", function () {
+          if (!state.productDetail || state.productDetailReviewsLoading) {
+            return;
+          }
+          const data = state.productDetailReviews;
+          if (!data || !data.has_more) {
+            return;
+          }
+          state.productDetailReviewPage += 1;
+          loadProductDetailReviews(state.productDetail.id);
+        });
+        document.querySelectorAll("[data-review-rating]").forEach(function (button) {
+          button.addEventListener("click", function () {
+            state.reviewModalRating = Number(button.dataset.reviewRating) || 0;
+            renderReviewRatingPicker();
+            setReviewFormError("");
+          });
+        });
+        byId("review-content").addEventListener("input", function () {
+          updateReviewContentCount();
+          setReviewFormError("");
+        });
+        byId("review-anonymous").addEventListener("change", function () { setReviewFormError(""); });
+        byId("review-form").addEventListener("submit", submitReviewForm);
+        byId("review-modal-close").addEventListener("click", function () { closeReviewModal(); });
+        byId("review-cancel-btn").addEventListener("click", function () { closeReviewModal(); });
+        byId("review-modal").addEventListener("click", function (event) {
+          if (event.target === byId("review-modal")) {
+            closeReviewModal();
+          }
+        });
+        byId("merchant-reviews-refresh").addEventListener("click", function () { loadMerchantReviews(); });
+        document.querySelectorAll("[data-merchant-review-reply-status]").forEach(function (button) {
+          button.addEventListener("click", function () {
+            if (!isMerchant()) {
+              return;
+            }
+            const nextStatus = button.dataset.merchantReviewReplyStatus || "all";
+            if (state.merchantReviewReplyStatus === nextStatus) {
+              return;
+            }
+            state.merchantReviewReplyStatus = nextStatus;
+            state.merchantReviewPage = 1;
+            state.merchantReviews = null;
+            loadMerchantReviews();
+          });
+        });
+        byId("merchant-review-rating-filter").addEventListener("change", function (event) {
+          if (!isMerchant()) {
+            return;
+          }
+          state.merchantReviewRatingFilter = event.target.value || "all";
+          state.merchantReviewPage = 1;
+          state.merchantReviews = null;
+          loadMerchantReviews();
+        });
+        byId("merchant-reviews-prev").addEventListener("click", function () {
+          if (!isMerchant() || state.merchantReviewsLoading || state.merchantReviewPage <= 1) {
+            return;
+          }
+          state.merchantReviewPage -= 1;
+          loadMerchantReviews();
+        });
+        byId("merchant-reviews-next").addEventListener("click", function () {
+          if (!isMerchant() || state.merchantReviewsLoading) {
+            return;
+          }
+          const data = state.merchantReviews;
+          if (!data || !data.has_more) {
+            return;
+          }
+          state.merchantReviewPage += 1;
+          loadMerchantReviews();
         });
         document.querySelectorAll(".auth-tab").forEach(function (button) {
           button.addEventListener("click", function () { switchAuthTab(button.dataset.authTab); });
@@ -6635,6 +7471,7 @@
         });
         document.addEventListener("keydown", function (event) {
           if (event.key === "Escape") {
+            closeReviewModal();
             closeAuthModal();
             closeCart();
             closeChatDrawer();

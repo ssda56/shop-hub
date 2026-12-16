@@ -252,6 +252,8 @@ class OrderItemResponse(BaseModel):
     unit_price_snapshot: Decimal
     quantity: int
     subtotal: Decimal
+    reviewed: bool = False
+    review_rating: int | None = None
 
 
 class OrderResponse(BaseModel):
@@ -337,6 +339,80 @@ class RefundResponse(BaseModel):
     reason: str
     status: str
     merchant_note: str | None = None
+
+
+ReviewSentiment = Literal["all", "positive", "neutral", "negative"]
+ReviewReplyStatus = Literal["all", "pending", "replied"]
+
+
+class ReviewCreateRequest(BaseModel):
+    product_id: PositiveId
+    rating: int = Field(..., ge=1, le=5)
+    content: str = Field(..., min_length=1, max_length=500)
+    is_anonymous: bool = False
+
+    @field_validator("content", mode="before")
+    @classmethod
+    def strip_content(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+
+class MerchantReviewReplyRequest(BaseModel):
+    reply: str = Field(..., min_length=1, max_length=500)
+
+    @field_validator("reply", mode="before")
+    @classmethod
+    def strip_reply(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+
+class ProductReviewSummary(BaseModel):
+    review_count: int
+    avg_rating: float | None
+    positive_rate: int | None
+    rating_counts: dict[str, int]
+
+
+class ProductReviewItem(BaseModel):
+    review_id: str
+    product_id: str
+    rating: int
+    content: str
+    is_anonymous: bool
+    reviewer_name: str
+    reviewer_avatar_url: str | None = None
+    merchant_reply: str | None = None
+    merchant_replied_at: datetime | None = None
+    created_at: datetime
+
+
+class ProductReviewsResponse(BaseModel):
+    summary: ProductReviewSummary
+    items: list[ProductReviewItem]
+    total: int
+    page: int
+    page_size: int
+    has_more: bool
+
+
+class MerchantReviewItem(ProductReviewItem):
+    order_id: str
+    shop_number: str
+    product_title: str
+    product_image_url: str | None = None
+
+
+class MerchantReviewsResponse(BaseModel):
+    pending_reply_count: int
+    items: list[MerchantReviewItem]
+    total: int
+    page: int
+    page_size: int
+    has_more: bool
 
 
 class LowStockProductSummary(BaseModel):

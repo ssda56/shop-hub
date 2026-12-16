@@ -20,7 +20,13 @@ from fastapi import (
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_db_session, require_admin, require_merchant
+from app.api.deps import (
+    get_current_user,
+    get_db_session,
+    require_admin,
+    require_buyer,
+    require_merchant,
+)
 from app.core.logging import get_logger
 from app.core.security import AuthError, TokenPayload
 from app.schemas import (
@@ -46,6 +52,9 @@ from app.schemas import (
     FavoriteItemResponse,
     LoginRequest,
     MerchantDashboardResponse,
+    MerchantReviewItem,
+    MerchantReviewReplyRequest,
+    MerchantReviewsResponse,
     OpsStatusResponse,
     OrderCreateRequest,
     OrderResponse,
@@ -60,6 +69,8 @@ from app.schemas import (
     ProductCreateRequest,
     ProductImageUploadResponse,
     ProductResponse,
+    ProductReviewItem,
+    ProductReviewsResponse,
     ProductSort,
     ProductUpdateRequest,
     ProfileUpdateRequest,
@@ -68,6 +79,9 @@ from app.schemas import (
     RefundDecisionRequest,
     RefundResponse,
     RegisterRequest,
+    ReviewCreateRequest,
+    ReviewReplyStatus,
+    ReviewSentiment,
     UserProfile,
 )
 from app.services.auth_service import AuthConflictError
@@ -78,6 +92,12 @@ from app.services.chat_service import (
     ChatValidationError,
 )
 from app.services.order_service import CouponDegradeRequiredError, OrderConflictError
+from app.services.review_service import (
+    ReviewConflictError,
+    ReviewForbiddenError,
+    ReviewNotFoundError,
+    ReviewValidationError,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["shop-hub"])
 PositivePathId = Annotated[str, Path(pattern=POSITIVE_ID_PATTERN)]
@@ -396,6 +416,30 @@ async def get_product(
         return await request.app.state.catalog_service.get_product(session, int(product_id))
     except ResourceNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/products/{product_id}/reviews", response_model=ProductReviewsResponse)
+async def list_product_reviews(
+    product_id: PositivePathId,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    filter: ReviewSentiment = "all",
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=50)] = 10,
+) -> ProductReviewsResponse:
+    """Public product reputation and reviews; guests may read."""
+    try:
+        return await request.app.state.review_service.list_product_reviews(
+            session,
+            product_id=int(product_id),
+            filter=filter,
+            page=page,
+            page_size=page_size,
+        )
+    except ReviewNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ReviewValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.post("/merchant/products", response_model=ProductResponse, status_code=201)
@@ -731,6 +775,27 @@ async def confirm_receipt(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
+@router.post("/orders/{order_id}/reviews", response_model=ProductReviewItem, status_code=201)
+async def create_product_review(
+    order_id: PositivePathId,
+    req: ReviewCreateRequest,
+    request: Request,
+    buyer: Annotated[TokenPayload, Depends(require_buyer)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> ProductReviewItem:
+    """Submit a buyer review only after the owned order has been completed."""
+    try:
+        return await request.app.state.review_service.create_review(
+            session, user_id=buyer.user_id, order_id=int(order_id), req=req
+        )
+    except ReviewNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ReviewForbiddenError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ReviewConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
 @router.post("/orders/{order_id}/refund", response_model=RefundResponse, status_code=201)
 async def request_refund(
     order_id: PositivePathId,
@@ -831,6 +896,54 @@ async def merchant_decide_refund(
         )
     except OrderConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.get("/merchant/reviews", response_model=MerchantReviewsResponse)
+async def list_merchant_reviews(
+    request: Request,
+    merchant: Annotated[TokenPayload, Depends(require_merchant)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    reply_status: ReviewReplyStatus = "all",
+    rating_filter: ReviewSentiment = "all",
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=50)] = 10,
+) -> MerchantReviewsResponse:
+    """List reviews owned by the authenticated merchant, with reply filters."""
+    assert merchant.shop_number is not None
+    try:
+        return await request.app.state.review_service.list_merchant_reviews(
+            session,
+            merchant_shop_number=merchant.shop_number,
+            reply_status=reply_status,
+            rating_filter=rating_filter,
+            page=page,
+            page_size=page_size,
+        )
+    except ReviewValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/merchant/reviews/{review_id}/reply", response_model=MerchantReviewItem)
+async def reply_to_product_review(
+    review_id: PositivePathId,
+    req: MerchantReviewReplyRequest,
+    request: Request,
+    merchant: Annotated[TokenPayload, Depends(require_merchant)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> MerchantReviewItem:
+    """Reply to or update a reply on a review in the merchant's own shop."""
+    assert merchant.shop_number is not None
+    try:
+        return await request.app.state.review_service.reply_review(
+            session,
+            merchant_shop_number=merchant.shop_number,
+            review_id=int(review_id),
+            req=req,
+        )
+    except ReviewNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ReviewForbiddenError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
 
 
 @router.post("/chat/conversations", response_model=ChatConversationResponse)

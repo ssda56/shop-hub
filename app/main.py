@@ -21,6 +21,7 @@ from app.services.chat_broker import ChatBroker
 from app.services.chat_service import ChatService
 from app.services.order_service import OrderService
 from app.services.profile_service import ProfileService
+from app.services.review_service import ReviewService
 
 logger = get_logger(__name__)
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -50,6 +51,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.coupon_client = coupon_client
     app.state.auth_service = AuthService(settings)
     app.state.catalog_service = CatalogService()
+    app.state.review_service = ReviewService()
     app.state.order_service = OrderService(coupon_client, id_gen, settings)
     app.state.profile_service = ProfileService(settings, coupon_client)
     app.state.sweepers = sweepers
