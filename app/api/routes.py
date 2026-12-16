@@ -18,11 +18,13 @@ from fastapi import (
     WebSocket,
     WebSocketDisconnect,
 )
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import (
     get_current_user,
     get_db_session,
+    get_optional_current_user,
     require_admin,
     require_buyer,
     require_merchant,
@@ -34,6 +36,8 @@ from app.schemas import (
     AddressCreateRequest,
     AddressResponse,
     AddressUpdateRequest,
+    AiAssistantStatusResponse,
+    AiChatRequest,
     AuthTokenResponse,
     AvatarUploadResponse,
     BrowseHistoryItemResponse,
@@ -84,6 +88,7 @@ from app.schemas import (
     ReviewSentiment,
     UserProfile,
 )
+from app.services.ai_assistant_service import AiRateLimitError
 from app.services.auth_service import AuthConflictError
 from app.services.catalog_service import ForbiddenActionError, ResourceNotFoundError
 from app.services.chat_service import (
@@ -159,6 +164,43 @@ async def public_config(request: Request) -> PublicConfigResponse:
     """Expose only the browser-facing coupon-hub URL to public clients."""
     return PublicConfigResponse(
         coupon_public_url=request.app.state.settings.resolved_coupon_public_url
+    )
+
+
+@router.get("/ai/assistant/status", response_model=AiAssistantStatusResponse)
+async def ai_assistant_status(request: Request) -> AiAssistantStatusResponse:
+    """Report whether the optional LLM is configured without exposing credentials."""
+    return request.app.state.ai_assistant_service.get_status()
+
+
+@router.post("/ai/assistant/stream")
+async def ai_assistant_stream(
+    req: AiChatRequest,
+    request: Request,
+    user: Annotated[TokenPayload | None, Depends(get_optional_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> StreamingResponse:
+    """Stream read-only shopping guidance; missing auth means guest, invalid auth is 401."""
+    service = request.app.state.ai_assistant_service
+    client_host = request.client.host if request.client and request.client.host else "unknown"
+    rate_key = f"user:{user.user_id}" if user is not None else f"ip:{client_host}"
+    try:
+        service.check_rate_limit(rate_key)
+    except AiRateLimitError as exc:
+        raise HTTPException(
+            status_code=429,
+            detail="请求过于频繁，请稍后再试",
+            headers={"Retry-After": "60"},
+        ) from exc
+    return StreamingResponse(
+        service.stream_chat(
+            message=req.message,
+            history=req.history,
+            user=user,
+            session=session,
+        ),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 

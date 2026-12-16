@@ -63,6 +63,12 @@
     .scrollbar-thin::-webkit-scrollbar-thumb { background: #DDDDDD; border-radius: 9999px; }
     #catalog-category-nav, #catalog-sort-group { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
     [hidden] { display: none !important; }
+    #ai-fab-btn { position: fixed; right: 1rem; bottom: calc(5rem + env(safe-area-inset-bottom)); z-index: 35; }
+    @media (max-width: 767px) { #toast-container { bottom: calc(9.25rem + env(safe-area-inset-bottom)); } }
+    @media (min-width: 768px) {
+      #ai-fab-btn { right: 1.5rem; bottom: 1.5rem; }
+      #toast-container { bottom: 6rem; }
+    }
   </style>
 </head>
 <body class="min-h-screen overflow-x-hidden bg-canvas font-sans text-ink antialiased">
@@ -1029,6 +1035,36 @@
     </div>
   </aside>
 
+  <!-- AI 智能导购与人工客服 #chat-drawer 独立，使用自己的 overlay / drawer / 状态 -->
+  <div id="ai-overlay" class="fixed inset-0 z-[45] hidden bg-black/30"></div>
+  <aside id="ai-drawer" class="fixed right-0 top-0 z-[46] flex h-[100dvh] w-full max-w-lg translate-x-full flex-col border-l border-line bg-white shadow-2xl transition-transform duration-[250ms] ease-[cubic-bezier(0.3,0,0,1)]" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="ai-drawer-title">
+    <div class="flex items-center justify-between gap-2 border-b border-line bg-white px-4 py-3 sm:px-5" style="padding-top: calc(0.75rem + env(safe-area-inset-top));">
+      <div class="min-w-0">
+        <h2 id="ai-drawer-title" class="text-base font-bold text-ink sm:text-lg">AI 智能导购与售后助手</h2>
+        <div class="mt-1 flex flex-wrap items-center gap-1.5">
+          <span id="ai-mode-badge" class="inline-flex items-center rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[11px] font-semibold text-brand">智能规则导购</span>
+          <span class="text-[11px] text-muted">只读查询 · 不代下单</span>
+        </div>
+      </div>
+      <div class="flex shrink-0 items-center gap-1">
+        <button id="ai-clear-btn" type="button" class="inline-flex min-h-[36px] items-center justify-center rounded-full border border-line bg-white px-2.5 py-1 text-xs font-medium text-muted token-transition hover:border-brand hover:text-brand">清空对话</button>
+        <button id="ai-close-btn" type="button" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface text-lg text-ink token-transition hover:bg-line" aria-label="关闭 AI 助手">✕</button>
+      </div>
+    </div>
+    <div id="ai-messages" class="scrollbar-thin min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden bg-[#F8FAFF] px-4 py-4 sm:px-5" role="log" aria-live="polite" aria-label="AI 对话记录"></div>
+    <form id="ai-form" class="border-t border-line bg-white p-3 sm:px-4" novalidate style="padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));">
+      <div class="flex items-end gap-2">
+        <label class="sr-only" for="ai-input">向 AI 导购提问</label>
+        <textarea id="ai-input" rows="1" maxlength="500" placeholder="问预算、品类、订单物流或可用优惠券…" autocomplete="off" class="min-h-[44px] min-w-0 flex-1 resize-none rounded-2xl border border-line bg-surface px-3 py-2.5 text-base sm:text-sm text-ink outline-none placeholder:text-muted focus:border-brand focus:bg-white"></textarea>
+        <button id="ai-send-btn" type="submit" class="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-2xl bg-brand px-4 py-2.5 text-sm font-semibold text-white token-transition hover:bg-brandHover disabled:cursor-not-allowed disabled:opacity-50">发送</button>
+      </div>
+      <p class="mt-1.5 text-[11px] leading-4 text-muted">仅查询真实商品、订单与优惠券；不会代下单或修改任何数据。</p>
+    </form>
+  </aside>
+  <button id="ai-fab-btn" type="button" class="token-transition inline-flex min-h-[46px] items-center gap-1.5 rounded-full border border-white/20 bg-gradient-to-r from-brand to-[#2454D8] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_10px_26px_rgba(54,101,243,0.36)] hover:from-brandHover hover:to-[#1D46BE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93C5FD] focus-visible:ring-offset-2" aria-label="打开 AI 智能导购与售后助手" aria-controls="ai-drawer" aria-expanded="false">
+    <span aria-hidden="true">✨</span><span>AI 导购</span>
+  </button>
+
   <div id="mobile-search-overlay" class="fixed inset-0 z-50 hidden flex-col bg-white h-[100dvh]" role="dialog" aria-modal="true" aria-label="搜索商品">
     <div class="flex items-center gap-2 border-b border-line px-4 pb-3" style="padding-top: calc(0.75rem + env(safe-area-inset-top));">
       <button id="mobile-search-back" type="button" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xl text-ink token-transition hover:bg-surface" aria-label="返回">←</button>
@@ -1205,6 +1241,21 @@
       const PROFILE_TABS = ["orders", "coupons", "favorites", "history", "addresses", "account"];
       const ROLE_LABELS = { BUYER: "买家", MERCHANT: "商家", ADMIN: "管理员" };
       const COUPON_STATUS_LABELS = { UNUSED: "未使用", LOCKED: "使用中(锁定)", USED: "已使用", EXPIRED: "已过期" };
+      const AI_QUICK_PROMPTS = [
+        "预算 500 以内推荐好评高的办公好物",
+        "想买降噪耳机，对比店里几款",
+        "查看我的可用优惠券并推荐凑单",
+        "查一下我最近订单的物流状态",
+      ];
+      const AI_TOOL_LABELS = {
+        search_products: "检索真实商品",
+        get_product_detail: "查看商品详情与评价",
+        get_my_orders: "核对订单与物流",
+        get_my_coupons: "查询可用优惠券",
+        fallback: "切换本地规则",
+        assistant: "整理回答",
+        local_rules: "规则导购",
+      };
 
       const state = {
         token: localStorage.getItem(TOKEN_KEY) || "",
@@ -1315,6 +1366,12 @@
         chatReconnectAttempts: 0,
         chatReconnectTimer: null,
         chatHeartbeatTimer: null,
+        aiStatus: null,
+        aiSending: false,
+        aiRequestSeq: 0,
+        aiAbortController: null,
+        aiHistory: [],
+        aiDrawerOpen: false,
       };
 
       try {
@@ -1699,6 +1756,7 @@
         state.idempotencyKeys = {};
         resetProductForm();
         resetChatState();
+        resetAiConversation();
         renderAuthState();
         renderCouponCenterLink();
         startChatSocket();
@@ -1714,6 +1772,7 @@
         localStorage.removeItem(TOKEN_KEY);
         localStorage.removeItem(USER_KEY);
         resetChatState();
+        resetAiConversation();
         renderAuthState();
         renderCouponCenterLink();
         if (!state.guest) {
@@ -6376,6 +6435,532 @@
         renderChatWorkspace();
       }
 
+      function updateAiModeBadge(mode) {
+        const badge = byId("ai-mode-badge");
+        if (!badge) {
+          return;
+        }
+        const online = mode === "llm";
+        badge.textContent = online ? "AI 大模型在线" : "智能规则导购";
+        badge.className = "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold " + (online ? "bg-[#ECFDF5] text-[#047857]" : "bg-[#EEF2FF] text-brand");
+      }
+
+      function scrollAiMessages() {
+        const container = byId("ai-messages");
+        if (container) {
+          container.scrollTop = container.scrollHeight;
+        }
+      }
+
+      function createAiUserMessage(text) {
+        const wrapper = createEl("div", "flex justify-end");
+        wrapper.dataset.aiRole = "user";
+        const bubble = createEl("div", "max-w-[88%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-brand px-3.5 py-2.5 text-sm leading-6 text-white soft-shadow", text);
+        bubble.dataset.aiMessageBody = "";
+        wrapper.appendChild(bubble);
+        byId("ai-messages").appendChild(wrapper);
+        return { wrapper: wrapper, bubble: bubble, body: bubble };
+      }
+
+      function createAiAssistantMessage() {
+        const wrapper = createEl("div", "flex justify-start");
+        wrapper.dataset.aiRole = "assistant";
+        const bubble = createEl("div", "w-full min-w-0 rounded-2xl rounded-bl-md border border-line bg-white p-3.5 text-ink soft-shadow");
+        bubble.dataset.aiAssistantBubble = "";
+        const tools = createEl("div", "mb-2 hidden flex-wrap items-center gap-1.5");
+        tools.dataset.aiToolCapsules = "";
+        const body = createEl("div", "whitespace-pre-wrap break-words text-sm leading-6", "正在思考…");
+        body.dataset.aiMessageBody = "";
+        const cards = createEl("div", "mt-3 hidden space-y-2");
+        cards.dataset.aiProductCards = "";
+        const actions = createEl("div", "mt-3 hidden flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2");
+        actions.dataset.aiAuthActions = "";
+        bubble.appendChild(tools);
+        bubble.appendChild(body);
+        bubble.appendChild(cards);
+        bubble.appendChild(actions);
+        wrapper.appendChild(bubble);
+        byId("ai-messages").appendChild(wrapper);
+        return {
+          wrapper: wrapper,
+          bubble: bubble,
+          tools: tools,
+          body: body,
+          cards: cards,
+          actions: actions,
+          toolNames: new Set(),
+          replyText: "",
+          pending: true,
+          finished: false,
+          error: false,
+        };
+      }
+
+      function appendAiWelcome() {
+        const refs = createAiAssistantMessage();
+        refs.pending = false;
+        refs.replyText = "你好，我是 Shop Hub 的 AI 导购与售后助手 ✨\n可以按预算或品类帮你找真实商品、对比口碑；登录买家账号后，还能查最近订单物流和可用优惠券。";
+        refs.body.textContent = refs.replyText;
+        const promptWrap = createEl("div", "mt-3 flex flex-wrap gap-2");
+        promptWrap.id = "ai-quick-prompts";
+        promptWrap.setAttribute("role", "group");
+        promptWrap.setAttribute("aria-label", "一键快捷提问");
+        AI_QUICK_PROMPTS.forEach(function (prompt) {
+          const button = createEl("button", "inline-flex min-h-[38px] max-w-full items-center rounded-full border border-[#C7D2FE] bg-[#EEF2FF] px-3 py-2 text-left text-xs font-medium leading-5 text-brand token-transition hover:border-brand hover:bg-white", prompt);
+          button.type = "button";
+          button.dataset.aiQuickPrompt = prompt;
+          button.addEventListener("click", function () { sendAiMessage(prompt); });
+          promptWrap.appendChild(button);
+        });
+        refs.bubble.appendChild(promptWrap);
+        scrollAiMessages();
+        return refs;
+      }
+
+      function resetAiConversation() {
+        if (state.aiAbortController) {
+          try { state.aiAbortController.abort(); } catch (error) {}
+          state.aiAbortController = null;
+        }
+        state.aiRequestSeq = Number(state.aiRequestSeq || 0) + 1;
+        state.aiHistory = [];
+        setAiSending(false);
+        const input = byId("ai-input");
+        if (input) {
+          input.value = "";
+        }
+        const messages = byId("ai-messages");
+        if (!messages) {
+          return;
+        }
+        clearNode(messages);
+        appendAiWelcome();
+      }
+
+      async function loadAiStatus() {
+        try {
+          const status = await api("/api/v1/ai/assistant/status", { auth: false });
+          state.aiStatus = status || null;
+          updateAiModeBadge(status && status.mode === "llm" ? "llm" : "fallback");
+        } catch (error) {
+          state.aiStatus = null;
+          updateAiModeBadge("fallback");
+        }
+      }
+
+      function openAiDrawer() {
+        byId("ai-overlay").classList.remove("hidden");
+        byId("ai-drawer").classList.remove("translate-x-full");
+        byId("ai-drawer").setAttribute("aria-hidden", "false");
+        byId("ai-fab-btn").setAttribute("aria-expanded", "true");
+        state.aiDrawerOpen = true;
+        loadAiStatus();
+        window.setTimeout(function () {
+          const input = byId("ai-input");
+          if (input && state.aiDrawerOpen) {
+            input.focus({ preventScroll: true });
+          }
+        }, 0);
+      }
+
+      function closeAiDrawer() {
+        const drawer = byId("ai-drawer");
+        if (!drawer) {
+          return;
+        }
+        byId("ai-overlay").classList.add("hidden");
+        drawer.classList.add("translate-x-full");
+        drawer.setAttribute("aria-hidden", "true");
+        byId("ai-fab-btn").setAttribute("aria-expanded", "false");
+        state.aiDrawerOpen = false;
+      }
+
+      function setAiSending(sending) {
+        state.aiSending = Boolean(sending);
+        const button = byId("ai-send-btn");
+        if (button) {
+          button.disabled = state.aiSending;
+          button.textContent = state.aiSending ? "发送中…" : "发送";
+        }
+        const messages = byId("ai-messages");
+        if (messages) {
+          messages.setAttribute("aria-busy", state.aiSending ? "true" : "false");
+        }
+      }
+
+      function clearAiPending(refs) {
+        if (refs.pending) {
+          refs.pending = false;
+          refs.body.textContent = "";
+        }
+      }
+
+      function clearAiReply(refs) {
+        refs.replyText = "";
+        refs.finished = false;
+        refs.error = false;
+        refs.pending = false;
+        refs.body.textContent = "";
+        refs.body.classList.remove("text-[#991B1B]");
+        clearNode(refs.tools);
+        refs.tools.classList.add("hidden");
+        refs.toolNames.clear();
+        clearNode(refs.cards);
+        refs.cards.classList.add("hidden");
+        clearNode(refs.actions);
+        refs.actions.classList.add("hidden");
+      }
+
+      function addAiToolCapsule(refs, tool, message) {
+        const key = String(tool || "tool");
+        if (refs.toolNames.has(key)) {
+          return;
+        }
+        refs.toolNames.add(key);
+        const fallback = key === "fallback";
+        const label = AI_TOOL_LABELS[key] || key;
+        const node = createEl("span", "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold " + (fallback ? "border-[#FED7AA] bg-[#FFF7ED] text-warning" : "border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9]"), (fallback ? "已切换 · " : "工具 · ") + label);
+        node.dataset.aiTool = key;
+        if (message) {
+          node.title = String(message);
+        }
+        refs.tools.appendChild(node);
+        refs.tools.classList.remove("hidden");
+      }
+
+      function renderAiProductCards(container, items) {
+        clearNode(container);
+        const seen = new Set();
+        const cards = [];
+        (Array.isArray(items) ? items : []).forEach(function (item) {
+          if (!item || typeof item !== "object") {
+            return;
+          }
+          const id = String(item.id === undefined || item.id === null ? "" : item.id);
+          if (!id || seen.has(id) || cards.length >= 4) {
+            return;
+          }
+          seen.add(id);
+          cards.push(item);
+        });
+        if (!cards.length) {
+          container.classList.add("hidden");
+          return;
+        }
+        container.classList.remove("hidden");
+        cards.forEach(function (item) {
+          const title = String(item.title || "商品");
+          const stock = Number(item.stock || 0);
+          const card = createEl("article", "rounded-xl border border-line bg-white p-3 soft-shadow");
+          card.dataset.aiProductCard = String(item.id);
+          const row = createEl("div", "flex min-w-0 items-start gap-3");
+          const thumb = createEl("div", "flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-surface");
+          const imageUrl = item.image_url ? String(item.image_url) : "";
+          if (imageUrl) {
+            const img = createEl("img", "h-full w-full object-contain p-1");
+            img.src = imageUrl;
+            img.alt = title + " 缩略图";
+            img.loading = "lazy";
+            img.onerror = function () {
+              img.remove();
+              thumb.appendChild(productIcon(title, "h-12 w-12"));
+            };
+            thumb.appendChild(img);
+          } else {
+            thumb.appendChild(productIcon(title, "h-12 w-12"));
+          }
+          const content = createEl("div", "min-w-0 flex-1");
+          content.appendChild(createEl("div", "line-clamp-2 text-sm font-semibold leading-5 text-ink", title));
+          const priceRow = createEl("div", "mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1");
+          priceRow.appendChild(createEl("span", "text-base font-bold text-deal", money(item.price)));
+          priceRow.appendChild(createEl("span", "rounded-full px-2 py-0.5 text-[10px] font-semibold " + (stock > 0 ? "bg-[#F0FDF4] text-success" : "bg-surface text-muted"), stock > 0 ? "库存 " + stock : "暂时缺货"));
+          content.appendChild(priceRow);
+          const reviewCount = Number(item.review_count || 0);
+          const avg = Number(item.avg_rating);
+          const positive = Number(item.positive_rate);
+          let ratingText = "好评率 暂无 · 暂无评价";
+          if (reviewCount > 0 && item.avg_rating !== null && item.avg_rating !== undefined && item.positive_rate !== null && item.positive_rate !== undefined && Number.isFinite(avg) && Number.isFinite(positive)) {
+            ratingText = "好评率 " + Math.round(positive) + "% · 均分 " + avg.toFixed(2) + " · " + reviewCount + " 条评价";
+          }
+          content.appendChild(createEl("div", "mt-1 break-words text-[11px] leading-4 text-muted", ratingText));
+          const buttonRow = createEl("div", "mt-2.5 flex flex-wrap gap-2");
+          const detailButton = createEl("button", "inline-flex min-h-[44px] items-center justify-center rounded-full border border-brand bg-white px-3 py-1.5 text-xs font-semibold text-brand token-transition hover:bg-[#EEF2FF] sm:min-h-[40px]", "查看详情");
+          detailButton.type = "button";
+          detailButton.dataset.aiViewDetail = String(item.id);
+          detailButton.addEventListener("click", function () {
+            closeAiDrawer();
+            loadProductDetail(String(item.id));
+          });
+          const cartButton = createEl("button", "inline-flex min-h-[44px] items-center justify-center rounded-full bg-brand px-3 py-1.5 text-xs font-semibold text-white token-transition hover:bg-brandHover disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[40px]", "加入购物车");
+          cartButton.type = "button";
+          cartButton.dataset.aiAddCart = String(item.id);
+          if (stock <= 0) {
+            cartButton.disabled = true;
+            cartButton.title = "暂时缺货";
+          }
+          cartButton.addEventListener("click", function () {
+            if (cartButton.disabled) {
+              return;
+            }
+            closeAiDrawer();
+            addToCart({
+              id: String(item.id),
+              shop_number: String(item.shop_number || ""),
+              title: title,
+              description: "",
+              price: item.price,
+              stock: stock,
+              status: 1,
+              category: item.category,
+              sales_count: Number(item.sales_count || 0),
+              image_url: item.image_url || null,
+            }, 1);
+          });
+          buttonRow.appendChild(detailButton);
+          buttonRow.appendChild(cartButton);
+          content.appendChild(buttonRow);
+          row.appendChild(thumb);
+          row.appendChild(content);
+          card.appendChild(row);
+          container.appendChild(card);
+        });
+      }
+
+      function renderAiLoginAction(container) {
+        clearNode(container);
+        container.classList.remove("hidden");
+        container.appendChild(createEl("span", "text-xs leading-5 text-[#92400E]", "登录买家账号后可查询自己的订单物流与可用优惠券。"));
+        const button = createEl("button", "inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-full bg-[#D97706] px-3 py-1.5 text-xs font-semibold text-white token-transition hover:bg-[#B45309]", "去登录");
+        button.type = "button";
+        button.dataset.aiLoginBtn = "";
+        button.addEventListener("click", function () { openAuthModal("login"); });
+        container.appendChild(button);
+      }
+
+      function handleAiSseEvent(eventName, payload, refs) {
+        const data = payload && typeof payload === "object" ? payload : {};
+        if (eventName === "status") {
+          const tool = String(data.tool || "");
+          if (tool === "fallback") {
+            clearAiReply(refs);
+            updateAiModeBadge("fallback");
+          } else {
+            clearAiPending(refs);
+          }
+          addAiToolCapsule(refs, tool, data.message || "");
+          scrollAiMessages();
+          return;
+        }
+        if (eventName === "products") {
+          clearAiPending(refs);
+          renderAiProductCards(refs.cards, data.items);
+          scrollAiMessages();
+          return;
+        }
+        if (eventName === "delta") {
+          clearAiPending(refs);
+          const chunk = data.text === undefined || data.text === null ? "" : String(data.text);
+          if (!chunk) {
+            return;
+          }
+          refs.replyText += chunk;
+          refs.body.textContent = refs.replyText;
+          scrollAiMessages();
+          return;
+        }
+        if (eventName === "done") {
+          clearAiPending(refs);
+          refs.finished = true;
+          if (data.mode === "llm" || data.mode === "fallback") {
+            updateAiModeBadge(data.mode);
+          }
+          if (data.auth_required === true) {
+            renderAiLoginAction(refs.actions);
+          } else {
+            clearNode(refs.actions);
+            refs.actions.classList.add("hidden");
+          }
+          if (!refs.replyText.trim()) {
+            refs.replyText = "回答已完成。";
+            refs.body.textContent = refs.replyText;
+          }
+          scrollAiMessages();
+          return;
+        }
+        if (eventName === "error") {
+          clearAiPending(refs);
+          const message = String(data.message || "智能助手暂时不可用，请稍后再试。");
+          refs.error = true;
+          refs.replyText = refs.replyText ? refs.replyText + "\n\n" + message : message;
+          refs.body.textContent = refs.replyText;
+          refs.body.classList.add("text-[#991B1B]");
+          scrollAiMessages();
+          showToast(message, "error");
+        }
+      }
+
+      function processAiSseBlock(block, refs, seq) {
+        if (seq !== state.aiRequestSeq) {
+          return;
+        }
+        let eventName = "message";
+        const dataLines = [];
+        block.split("\n").forEach(function (line) {
+          if (line.charAt(0) === ":") {
+            return;
+          }
+          if (line.indexOf("event:") === 0) {
+            eventName = line.slice(6).trim();
+          } else if (line.indexOf("data:") === 0) {
+            let value = line.slice(5);
+            if (value.charAt(0) === " ") {
+              value = value.slice(1);
+            }
+            dataLines.push(value);
+          }
+        });
+        if (!dataLines.length) {
+          return;
+        }
+        let payload;
+        try {
+          payload = JSON.parse(dataLines.join("\n"));
+        } catch (error) {
+          throw new Error("AI 响应格式异常，请稍后重试");
+        }
+        handleAiSseEvent(eventName, payload, refs);
+      }
+
+      async function consumeAiSse(reader, refs, seq) {
+        const decoder = new TextDecoder("utf-8");
+        let buffer = "";
+        function drainBuffer() {
+          buffer = buffer.replace(/\r\n/g, "\n");
+          let boundary = buffer.indexOf("\n\n");
+          while (boundary >= 0) {
+            const block = buffer.slice(0, boundary);
+            buffer = buffer.slice(boundary + 2);
+            processAiSseBlock(block, refs, seq);
+            boundary = buffer.indexOf("\n\n");
+          }
+        }
+        try {
+          while (true) {
+            const chunk = await reader.read();
+            if (seq !== state.aiRequestSeq) {
+              try { await reader.cancel(); } catch (error) {}
+              return;
+            }
+            buffer += decoder.decode(chunk.value || new Uint8Array(), { stream: !chunk.done });
+            drainBuffer();
+            if (chunk.done) {
+              if (buffer.trim()) {
+                const rest = buffer;
+                buffer = "";
+                processAiSseBlock(rest, refs, seq);
+              }
+              break;
+            }
+          }
+        } finally {
+          try { reader.releaseLock(); } catch (error) {}
+        }
+      }
+
+      async function sendAiMessage(rawText) {
+        if (state.aiSending) {
+          return;
+        }
+        const input = byId("ai-input");
+        const text = String(rawText === undefined || rawText === null ? input.value : rawText).trim();
+        if (!text) {
+          showToast("请输入想问的内容", "warning");
+          return;
+        }
+        if (text.length > 500) {
+          showToast("问题最多 500 字", "warning");
+          return;
+        }
+        const quickPrompts = byId("ai-messages").querySelector("#ai-quick-prompts");
+        if (quickPrompts) {
+          quickPrompts.remove();
+        }
+        input.value = "";
+        createAiUserMessage(text);
+        const refs = createAiAssistantMessage();
+        scrollAiMessages();
+        const history = state.aiHistory.slice(-12);
+        state.aiRequestSeq += 1;
+        const seq = state.aiRequestSeq;
+        const controller = new AbortController();
+        state.aiAbortController = controller;
+        setAiSending(true);
+        const headers = { "Content-Type": "application/json", "Accept": "text/event-stream" };
+        if (state.token) {
+          headers.Authorization = "Bearer " + state.token;
+        }
+        try {
+          const response = await fetch("/api/v1/ai/assistant/stream", {
+            method: "POST",
+            headers: headers,
+            body: JSON.stringify({ message: text, history: history }),
+            signal: controller.signal,
+          });
+          if (!response.ok) {
+            let detail = "请求失败 (" + response.status + ")";
+            try {
+              const payload = await response.json();
+              if (payload && typeof payload.detail === "string") {
+                detail = payload.detail;
+              }
+            } catch (error) {}
+            const requestError = new Error(detail);
+            requestError.status = response.status;
+            throw requestError;
+          }
+          if (!response.body) {
+            throw new Error("当前浏览器不支持流式响应");
+          }
+          await consumeAiSse(response.body.getReader(), refs, seq);
+          if (seq !== state.aiRequestSeq) {
+            return;
+          }
+          if (refs.finished && !refs.error) {
+            state.aiHistory.push({ role: "user", content: text });
+            state.aiHistory.push({ role: "assistant", content: refs.replyText.trim() });
+            state.aiHistory = state.aiHistory.slice(-12);
+          } else if (!refs.error) {
+            const interrupted = "连接已中断，请稍后重试。";
+            refs.replyText = refs.replyText ? refs.replyText + "\n\n" + interrupted : interrupted;
+            refs.body.textContent = refs.replyText;
+          }
+        } catch (error) {
+          if (error.name === "AbortError" || seq !== state.aiRequestSeq) {
+            return;
+          }
+          if (error.status === 401 && state.token) {
+            clearAuth();
+            return;
+          }
+          let message = error.message || "网络请求失败，请稍后重试";
+          if (error.status === 429) {
+            message = "请求过于频繁，请稍后再试。";
+          }
+          clearAiPending(refs);
+          refs.error = true;
+          refs.replyText = (refs.replyText ? refs.replyText + "\n\n" : "") + "请求失败：" + message;
+          refs.body.textContent = refs.replyText;
+          refs.body.classList.add("text-[#991B1B]");
+          showToast("AI 助手请求失败：" + message, "error");
+        } finally {
+          if (seq === state.aiRequestSeq) {
+            state.aiAbortController = null;
+            setAiSending(false);
+            scrollAiMessages();
+          }
+        }
+      }
+
       function groupCart() {
         const groups = new Map();
         state.cart.forEach(function (item) {
@@ -7469,8 +8054,26 @@
             link.removeAttribute("aria-busy");
           }
         });
+        byId("ai-fab-btn").addEventListener("click", openAiDrawer);
+        byId("ai-overlay").addEventListener("click", closeAiDrawer);
+        byId("ai-close-btn").addEventListener("click", closeAiDrawer);
+        byId("ai-clear-btn").addEventListener("click", function () {
+          resetAiConversation();
+          showToast("AI 对话已清空", "info");
+        });
+        byId("ai-form").addEventListener("submit", function (event) {
+          event.preventDefault();
+          sendAiMessage();
+        });
+        byId("ai-input").addEventListener("keydown", function (event) {
+          if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+            event.preventDefault();
+            sendAiMessage();
+          }
+        });
         document.addEventListener("keydown", function (event) {
           if (event.key === "Escape") {
+            closeAiDrawer();
             closeReviewModal();
             closeAuthModal();
             closeCart();
@@ -7487,6 +8090,8 @@
 
       function init() {
         bindEvents();
+        resetAiConversation();
+        loadAiStatus();
         renderProductImagePreview();
         renderCatalogControls();
         renderCatalogPagination();

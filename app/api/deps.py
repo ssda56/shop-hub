@@ -40,6 +40,30 @@ async def get_current_user(
     return payload
 
 
+async def get_optional_current_user(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> TokenPayload | None:
+    """Allow guests only when the Authorization header is absent; never mask bad tokens."""
+    authorization = request.headers.get("authorization")
+    if authorization is None:
+        return None
+    parts = authorization.split(None, 1)
+    if len(parts) != 2 or parts[0].lower() != "bearer" or not parts[1].strip():
+        raise HTTPException(status_code=401, detail="invalid authorization header")
+    token = parts[1].strip()
+    try:
+        payload = decode_access_token(token, settings=request.app.state.settings)
+    except AuthError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    row = (
+        await session.execute(select(User.id, User.token_version).where(User.id == payload.user_id))
+    ).one_or_none()
+    if row is None or int(row[1]) != payload.token_version:
+        raise HTTPException(status_code=401, detail="token is no longer valid")
+    return payload
+
+
 def require_buyer(
     user: Annotated[TokenPayload, Depends(get_current_user)],
 ) -> TokenPayload:

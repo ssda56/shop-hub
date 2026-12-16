@@ -454,6 +454,56 @@ class OpsStatusResponse(BaseModel):
     coupon_public_url: str
 
 
+class AiChatHistoryItem(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=1000)
+
+    @field_validator("content", mode="before")
+    @classmethod
+    def strip_history_content(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+
+class AiChatRequest(BaseModel):
+    message: str = Field(..., min_length=1, max_length=500)
+    history: list[AiChatHistoryItem] = Field(default_factory=list)
+
+    @field_validator("message", mode="before")
+    @classmethod
+    def strip_message(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+    @field_validator("history")
+    @classmethod
+    def keep_recent_history(cls, value: list[AiChatHistoryItem]) -> list[AiChatHistoryItem]:
+        """Only pass the most recent 12 conversation turns to the assistant."""
+        return value[-12:]
+
+
+class AiAssistantStatusResponse(BaseModel):
+    mode: Literal["llm", "fallback"]
+    llm_configured: bool
+    model: str | None
+
+
+class AiRecommendedProduct(BaseModel):
+    id: str
+    shop_number: str
+    title: str
+    price: Decimal
+    stock: int
+    category: ProductCategory
+    sales_count: int
+    image_url: str | None = None
+    avg_rating: float | None = None
+    positive_rate: int | None = None
+    review_count: int = 0
+
+
 class ChatConversationCreateRequest(BaseModel):
     shop_number: PositiveId
 

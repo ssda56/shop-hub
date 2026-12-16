@@ -1,5 +1,6 @@
 """Typed application settings loaded from `.env` via pydantic-settings."""
 
+import math
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlparse
@@ -63,6 +64,14 @@ class Settings(BaseSettings):
     chat_ws_ticket_ttl_seconds: int = 30
     chat_max_message_length: int = 1000
 
+    # Optional OpenAI-compatible assistant (no key/base URL -> local rules fallback)
+    ai_base_url: str | None = None
+    ai_api_key: str | None = None
+    ai_model: str = "gpt-4o-mini"
+    ai_timeout_seconds: float = 25.0
+    ai_rate_limit_per_minute: int = 12
+    ai_max_tool_rounds: int = 3
+
     @field_validator("db_name")
     @classmethod
     def validate_db_name(cls, value: str) -> str:
@@ -88,6 +97,46 @@ class Settings(BaseSettings):
             raise ValueError("coupon_public_url must not contain control characters")
         remainder = candidate.split("://", 1)[1]
         return f"{parsed.scheme.lower()}://{remainder}"
+
+    @field_validator("ai_base_url", "ai_api_key", mode="before")
+    @classmethod
+    def normalize_optional_ai_string(cls, value: object) -> object:
+        """Treat blank optional AI settings as unset and trim outer whitespace."""
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError("AI configuration values must be strings")
+        candidate = value.strip()
+        return candidate or None
+
+    @field_validator("ai_base_url")
+    @classmethod
+    def validate_ai_base_url(cls, value: str | None) -> str | None:
+        """Normalize an optional OpenAI-compatible base URL without trailing slashes."""
+        if value is None:
+            return None
+        candidate = value.rstrip("/")
+        parsed = urlparse(candidate)
+        if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+            raise ValueError("ai_base_url must be an http:// or https:// URL")
+        if any(ord(character) < 0x20 or ord(character) == 0x7F for character in candidate):
+            raise ValueError("ai_base_url must not contain control characters")
+        remainder = candidate.split("://", 1)[1]
+        return f"{parsed.scheme.lower()}://{remainder}"
+
+    @field_validator("ai_timeout_seconds")
+    @classmethod
+    def validate_ai_timeout(cls, value: float) -> float:
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError("ai_timeout_seconds must be a positive finite number")
+        return value
+
+    @field_validator("ai_max_tool_rounds")
+    @classmethod
+    def validate_ai_max_tool_rounds(cls, value: int) -> int:
+        if value < 1 or value > 5:
+            raise ValueError("ai_max_tool_rounds must be between 1 and 5")
+        return value
 
     @field_validator("redis_url", mode="before")
     @classmethod
@@ -115,6 +164,7 @@ class Settings(BaseSettings):
         "max_image_size_mb",
         "chat_ws_ticket_ttl_seconds",
         "chat_max_message_length",
+        "ai_rate_limit_per_minute",
     )
     @classmethod
     def validate_positive_int(cls, value: int) -> int:

@@ -14,6 +14,7 @@ from app.core.config import get_settings
 from app.core.database import DatabaseManager
 from app.core.logging import configure_logging, get_logger
 from app.core.snowflake import SnowflakeGenerator
+from app.services.ai_assistant_service import AiAssistantService
 from app.services.auth_service import AuthService
 from app.services.background_tasks import BackgroundSweepers
 from app.services.catalog_service import CatalogService
@@ -54,6 +55,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.review_service = ReviewService()
     app.state.order_service = OrderService(coupon_client, id_gen, settings)
     app.state.profile_service = ProfileService(settings, coupon_client)
+    app.state.ai_assistant_service = AiAssistantService(
+        settings=settings,
+        profile_service=app.state.profile_service,
+        session_factory=db.sessionmaker,
+    )
     app.state.sweepers = sweepers
     app.state.chat_broker = chat_broker
     app.state.chat_service = ChatService(chat_broker, settings)
@@ -69,6 +75,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     await chat_broker.close()
     await sweepers.stop()
+    await app.state.ai_assistant_service.aclose()
     await coupon_client.aclose()
     await db.close()
     logger.info("shop_hub_stopped")
