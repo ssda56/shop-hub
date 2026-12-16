@@ -328,11 +328,13 @@ class ReviewService:
         user = users.get(review.user_id)
         if review.reviewer_display_name is not None:
             base_name = review.reviewer_display_name.strip() or "匿名用户"
+            avatar_url: str | None = None
         elif user is not None:
             base_name = (user.nickname or user.username).strip() or user.username
+            avatar_url = user.avatar_url
         else:
             base_name = "匿名用户"
-        avatar_url: str | None = user.avatar_url if user is not None else None
+            avatar_url = None
         if review.is_anonymous:
             return cls._mask_reviewer_name(base_name), None
         return base_name, avatar_url

@@ -630,7 +630,7 @@ async def test_reviewer_name_is_dynamic_masked_when_anonymous_and_seed_names_wor
         assert items["种子匿名评价"]["reviewer_name"] == "海***风"
         assert items["种子匿名评价"]["reviewer_avatar_url"] is None
         assert items["种子公开评价"]["reviewer_name"] == "林晓舟"
-        assert items["种子公开评价"]["reviewer_avatar_url"] == AVATAR_B
+        assert items["种子公开评价"]["reviewer_avatar_url"] is None
         anonymous_list = await client.get("/api/v1/products/102/reviews")
         assert anonymous_list.status_code == 200
         anonymous_item = anonymous_list.json()["items"][0]
