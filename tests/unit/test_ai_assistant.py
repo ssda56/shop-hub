@@ -1224,3 +1224,118 @@ def test_ai_web_markup_is_safe_and_exposes_required_hooks() -> None:
         "resetAiConversation",
     ):
         assert "function " + function_name in html
+
+
+def test_ai_settings_repr_redacts_api_key_and_daily_limit_validates() -> None:
+    cfg = _configured_settings(ai_daily_llm_limit=500, ai_max_tokens=800)
+    assert AI_SECRET_KEY not in repr(cfg)
+    assert cfg.ai_daily_llm_limit == 500
+    assert cfg.ai_max_tokens == 800
+    with pytest.raises(ValidationError):
+        _configured_settings(ai_daily_llm_limit=0)
+    with pytest.raises(ValidationError):
+        _configured_settings(ai_max_tokens=0)
+
+
+async def test_ai_daily_llm_quota_circuit_breaks_and_resets_next_day(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    from datetime import date as dt_date
+
+    from app.services.ai_assistant_service import DailyQuotaLimiter
+
+    await _seed_ai_data(session_factory)
+    settings = _configured_settings(ai_daily_llm_limit=2)
+    current_day = [dt_date(2026, 12, 16)]
+
+    def handler(request: dict[str, Any]) -> httpx.Response:
+        assert request["body"]["max_tokens"] == 800
+        return _json_completion("直接来自模型的回复。")
+
+    async with _api(session_factory, settings=settings, upstream_handler=handler) as harness:
+        harness.service.daily_llm_quota = DailyQuotaLimiter(
+            limit=2, today_fn=lambda: current_day[0]
+        )
+        for _ in range(2):
+            ok = await harness.client.post("/api/v1/ai/assistant/stream", json={"message": "你好"})
+            assert ok.status_code == 200
+            events = _events(ok)
+            assert _named(events, "done")[0]["mode"] == "llm"
+            assert "".join(d["text"] for d in _named(events, "delta")) == "直接来自模型的回复。"
+        assert len(harness.upstream_calls) == 2
+
+        status_exhausted = await harness.client.get("/api/v1/ai/assistant/status")
+        assert status_exhausted.status_code == 200
+        assert status_exhausted.json() == {
+            "mode": "fallback",
+            "llm_configured": True,
+            "model": "offline-test-model",
+        }
+
+        tripped = await harness.client.post("/api/v1/ai/assistant/stream", json={"message": "你好"})
+        assert tripped.status_code == 200
+        tripped_events = _events(tripped)
+        assert _named(tripped_events, "done")[0]["mode"] == "fallback"
+        assert len(harness.upstream_calls) == 2
+
+        # Next calendar day automatically resets quota
+        current_day[0] = dt_date(2026, 12, 17)
+        next_day = await harness.client.post(
+            "/api/v1/ai/assistant/stream", json={"message": "你好"}
+        )
+        assert next_day.status_code == 200
+        assert _named(_events(next_day), "done")[0]["mode"] == "llm"
+        assert len(harness.upstream_calls) == 3
+
+
+def test_ai_fallback_formats_percentage_discount_universal_coupon() -> None:
+    from app.services.ai_assistant_service import _format_coupons_text
+
+    text = _format_coupons_text(
+        {
+            "ok": True,
+            "degraded": False,
+            "items": [
+                {
+                    "coupon_id": "9901",
+                    "shop_number": "0",
+                    "name": "全平台满99享9折",
+                    "coupon_type": 3,
+                    "threshold_amount": "99.00",
+                    "discount_amount": "0.00",
+                    "discount_rate": "0.90",
+                    "status": "UNUSED",
+                    "valid_end_time": "2027-06-01T00:00:00",
+                }
+            ],
+        }
+    )
+    assert "全平台通用" in text
+    assert "满 99.00 享 9 折" in text
+    assert "减 0.00" not in text
+
+
+async def test_ai_proxy_forwarded_ip_separates_guest_rate_buckets(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    await _seed_ai_data(session_factory)
+    settings = _settings(ai_rate_limit_per_minute=1)
+    async with _api(session_factory, settings=settings) as harness:
+        first_a = await harness.client.post(
+            "/api/v1/ai/assistant/stream",
+            json={"message": "你好"},
+            headers={"X-Forwarded-For": "203.0.113.10"},
+        )
+        assert first_a.status_code == 200
+        second_a = await harness.client.post(
+            "/api/v1/ai/assistant/stream",
+            json={"message": "你好"},
+            headers={"X-Forwarded-For": "203.0.113.10"},
+        )
+        assert second_a.status_code == 429
+        first_b = await harness.client.post(
+            "/api/v1/ai/assistant/stream",
+            json={"message": "你好"},
+            headers={"X-Forwarded-For": "203.0.113.11"},
+        )
+        assert first_b.status_code == 200

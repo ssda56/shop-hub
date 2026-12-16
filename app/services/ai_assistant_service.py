@@ -7,6 +7,7 @@ from collections import deque
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Literal, NamedTuple, Self
 
@@ -19,6 +20,7 @@ from app.core.config import Settings, get_settings
 from app.core.logging import get_logger
 from app.core.security import TokenPayload, UserRole
 from app.models import Order, OrderItem, ProductReview
+from app.models.base import now_mysql_naive
 from app.schemas import (
     AiAssistantStatusResponse,
     AiChatHistoryItem,
@@ -316,6 +318,46 @@ class AiUpstreamError(RuntimeError):
         super().__init__(reason)
         self.reason = reason
         self.status_code = status_code
+
+
+class DailyQuotaLimiter:
+    """Site-wide daily UTC+8 call counter that auto-resets each calendar day."""
+
+    def __init__(
+        self,
+        *,
+        limit: int,
+        today_fn: Callable[[], date] | None = None,
+    ) -> None:
+        if limit <= 0:
+            raise ValueError("daily limit must be positive")
+        self.limit = limit
+        self._today = today_fn or (lambda: now_mysql_naive().date())
+        self._day: date = self._today()
+        self._count: int = 0
+
+    def _sync_day(self) -> None:
+        current = self._today()
+        if current != self._day:
+            self._day = current
+            self._count = 0
+
+    @property
+    def used_today(self) -> int:
+        self._sync_day()
+        return self._count
+
+    @property
+    def remaining_today(self) -> int:
+        self._sync_day()
+        return max(0, self.limit - self._count)
+
+    def try_consume(self) -> bool:
+        self._sync_day()
+        if self._count >= self.limit:
+            return False
+        self._count += 1
+        return True
 
 
 class SlidingWindowRateLimiter:
@@ -632,17 +674,41 @@ def _format_coupons_text(result: dict[str, Any]) -> str:
             continue
         threshold = Decimal(str(item.get("threshold_amount") or "0"))
         discount = Decimal(str(item.get("discount_amount") or "0"))
+        discount_rate_raw = item.get("discount_rate")
         name = str(item.get("name") or f"优惠券 {item.get('coupon_id', '—')}")
-        rule = (
-            f"满 {_format_money(threshold)} 减 {_format_money(discount)}"
-            if threshold > 0
-            else f"无门槛减 {_format_money(discount)}"
+        scope = (
+            "全平台通用"
+            if str(item.get("shop_number") or "") == "0"
+            else f"店铺 #{item.get('shop_number', '—')}"
         )
+        discount_rate: Decimal | None = None
+        if discount_rate_raw is not None and str(discount_rate_raw).strip():
+            try:
+                parsed_rate = Decimal(str(discount_rate_raw))
+                if Decimal("0") < parsed_rate < Decimal("1"):
+                    discount_rate = parsed_rate
+            except InvalidOperation:
+                discount_rate = None
+        if discount_rate is not None:
+            fold = f"{(discount_rate * Decimal('10')).normalize():f}"
+            rule = (
+                f"满 {_format_money(threshold)} 享 {fold} 折"
+                if threshold > 0
+                else f"无门槛享 {fold} 折"
+            )
+        else:
+            rule = (
+                f"满 {_format_money(threshold)} 减 {_format_money(discount)}"
+                if threshold > 0
+                else f"无门槛减 {_format_money(discount)}"
+            )
         suffix = ""
         valid_end = item.get("valid_end_time")
         if isinstance(valid_end, str) and valid_end:
             suffix = f"｜有效期至 {valid_end[:16].replace('T', ' ')}"
-        lines.append(f"{index}. {name}｜{rule}｜状态 {item.get('status', 'UNUSED')}{suffix}")
+        lines.append(
+            f"{index}. {name}（{scope}）｜{rule}｜状态 {item.get('status', 'UNUSED')}{suffix}"
+        )
     return "\n".join(lines)
 
 
@@ -661,6 +727,7 @@ class AiAssistantService:
         session_factory: async_sessionmaker[AsyncSession] | None = None,
         clock: Callable[[], float] | None = None,
         rate_limiter: SlidingWindowRateLimiter | None = None,
+        daily_llm_quota: DailyQuotaLimiter | None = None,
     ) -> None:
         if http_client is not None and client is not None:
             raise ValueError("pass only one of http_client or client")
@@ -676,6 +743,9 @@ class AiAssistantService:
             limit=self._settings.ai_rate_limit_per_minute,
             clock=clock,
         )
+        self.daily_llm_quota = daily_llm_quota or DailyQuotaLimiter(
+            limit=self._settings.ai_daily_llm_limit,
+        )
 
     @property
     def llm_configured(self) -> bool:
@@ -683,8 +753,9 @@ class AiAssistantService:
 
     def status(self) -> AiAssistantStatusResponse:
         configured = self.llm_configured
+        active = configured and self.daily_llm_quota.remaining_today > 0
         return AiAssistantStatusResponse(
-            mode="llm" if configured else "fallback",
+            mode="llm" if active else "fallback",
             llm_configured=configured,
             model=self._settings.ai_model if configured else None,
         )
@@ -948,9 +1019,14 @@ class AiAssistantService:
             {
                 "coupon_id": item.coupon_id,
                 "shop_number": item.shop_number,
+                "scope": "全平台通用" if item.shop_number == "0" else f"店铺 #{item.shop_number}",
                 "name": item.name,
+                "coupon_type": item.coupon_type,
                 "threshold_amount": str(item.threshold_amount),
                 "discount_amount": str(item.discount_amount),
+                "discount_rate": str(item.discount_rate)
+                if item.discount_rate is not None
+                else None,
                 "status": item.status,
                 "valid_end_time": item.valid_end_time.isoformat() if item.valid_end_time else None,
             }
@@ -1153,7 +1229,12 @@ class AiAssistantService:
         return messages
 
     async def _iter_upstream_answer(self, messages: list[dict[str, Any]]) -> AsyncIterator[str]:
-        payload = {"model": self._settings.ai_model, "messages": messages, "stream": True}
+        payload = {
+            "model": self._settings.ai_model,
+            "messages": messages,
+            "max_tokens": self._settings.ai_max_tokens,
+            "stream": True,
+        }
         headers = self._upstream_headers(stream=True)
         url = self._upstream_url()
         try:
@@ -1202,12 +1283,14 @@ class AiAssistantService:
         history: list[AiChatHistoryItem],
     ) -> AsyncIterator[str]:
         messages = self._build_llm_messages(message, history)
+        direct_answer = ""
         for round_index in range(self._settings.ai_max_tool_rounds):
             decision_payload = {
                 "model": self._settings.ai_model,
                 "messages": messages,
                 "tools": OPENAI_TOOLS,
                 "tool_choice": "auto",
+                "max_tokens": self._settings.ai_max_tokens,
                 "stream": False,
             }
             data = await self._post_upstream_json(decision_payload)
@@ -1224,6 +1307,9 @@ class AiAssistantService:
                 assistant_message.get("tool_calls"), round_index
             )
             if not normalized_calls:
+                raw_content = assistant_message.get("content")
+                if isinstance(raw_content, str) and raw_content.strip():
+                    direct_answer = raw_content.strip()
                 break
             messages.append(
                 {
@@ -1268,9 +1354,14 @@ class AiAssistantService:
             yield self._sse("status", {"tool": "assistant", "message": "正在生成回答…"})
         yield self._sse("products", {"items": ctx.products[:4]})
         got_text = False
-        async for text in self._iter_upstream_answer(messages):
+        if direct_answer:
             got_text = True
-            yield self._sse("delta", {"text": text})
+            for chunk in _chunk_text(direct_answer):
+                yield self._sse("delta", {"text": chunk})
+        else:
+            async for text in self._iter_upstream_answer(messages):
+                got_text = True
+                yield self._sse("delta", {"text": text})
         if not got_text:
             raise AiUpstreamError("upstream_empty_response")
         yield self._sse(
@@ -1407,24 +1498,37 @@ class AiAssistantService:
         text = message.strip()
         try:
             if self.llm_configured:
-                try:
-                    async for event in self._stream_llm(ctx, text, list(history or [])):
-                        yield event
-                    return
-                except AiUpstreamError as exc:
+                if not self.daily_llm_quota.try_consume():
                     logger.warning(
-                        "ai_assistant_fallback",
-                        reason=exc.reason,
-                        status_code=exc.status_code,
+                        "ai_assistant_daily_quota_exceeded",
+                        daily_limit=self.daily_llm_quota.limit,
                     )
-                    ctx.products.clear()
                     yield self._sse(
                         "status",
                         {
                             "tool": "fallback",
-                            "message": "AI 大模型暂时不可用，已切换为智能规则导购。",
+                            "message": "今日 AI 大模型调用额度已达上限，已切换为智能规则导购。",
                         },
                     )
+                else:
+                    try:
+                        async for event in self._stream_llm(ctx, text, list(history or [])):
+                            yield event
+                        return
+                    except AiUpstreamError as exc:
+                        logger.warning(
+                            "ai_assistant_fallback",
+                            reason=exc.reason,
+                            status_code=exc.status_code,
+                        )
+                        ctx.products.clear()
+                        yield self._sse(
+                            "status",
+                            {
+                                "tool": "fallback",
+                                "message": "AI 大模型暂时不可用，已切换为智能规则导购。",
+                            },
+                        )
             else:
                 logger.warning("ai_assistant_fallback", reason="not_configured")
             async for event in self._stream_fallback(ctx, text):

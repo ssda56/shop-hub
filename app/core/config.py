@@ -5,7 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlparse
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
@@ -66,10 +66,12 @@ class Settings(BaseSettings):
 
     # Optional OpenAI-compatible assistant (no key/base URL -> local rules fallback)
     ai_base_url: str | None = None
-    ai_api_key: str | None = None
+    ai_api_key: str | None = Field(default=None, repr=False)
     ai_model: str = "gpt-4o-mini"
     ai_timeout_seconds: float = 25.0
     ai_rate_limit_per_minute: int = 12
+    ai_daily_llm_limit: int = 500
+    ai_max_tokens: int = 800
     ai_max_tool_rounds: int = 3
 
     @field_validator("db_name")
@@ -165,6 +167,8 @@ class Settings(BaseSettings):
         "chat_ws_ticket_ttl_seconds",
         "chat_max_message_length",
         "ai_rate_limit_per_minute",
+        "ai_daily_llm_limit",
+        "ai_max_tokens",
     )
     @classmethod
     def validate_positive_int(cls, value: int) -> int:

@@ -182,7 +182,17 @@ async def ai_assistant_stream(
 ) -> StreamingResponse:
     """Stream read-only shopping guidance; missing auth means guest, invalid auth is 401."""
     service = request.app.state.ai_assistant_service
-    client_host = request.client.host if request.client and request.client.host else "unknown"
+    peer_host = request.client.host if request.client and request.client.host else "unknown"
+    client_host = peer_host
+    if peer_host in {"127.0.0.1", "::1"}:
+        forwarded_for = request.headers.get("x-forwarded-for", "").strip()
+        real_ip = request.headers.get("x-real-ip", "").strip()
+        if forwarded_for:
+            first_hop = forwarded_for.split(",", 1)[0].strip()
+            if first_hop:
+                client_host = first_hop
+        elif real_ip:
+            client_host = real_ip
     rate_key = f"user:{user.user_id}" if user is not None else f"ip:{client_host}"
     try:
         service.check_rate_limit(rate_key)
