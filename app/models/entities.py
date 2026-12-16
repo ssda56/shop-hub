@@ -16,6 +16,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -49,6 +50,10 @@ class Address(Base):
 
 class Product(Base):
     __tablename__ = "t_product"
+    __table_args__ = (
+        Index("idx_product_status_category_price", "status", "category", "price"),
+        Index("idx_product_status_sales", "status", "sales_count"),
+    )
 
     id: Mapped[int] = mapped_column(AutoBigInt, primary_key=True, autoincrement=True)
     shop_number: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
@@ -57,6 +62,15 @@ class Product(Base):
     price: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     stock: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     status: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=1)
+    category: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default="ACCESSORIES",
+        server_default=text("'ACCESSORIES'"),
+    )
+    sales_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
     image_url: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now_mysql_naive)
     updated_at: Mapped[datetime] = mapped_column(

@@ -6,7 +6,7 @@ from typing import NoReturn, TypedDict, cast
 
 import httpx
 from coupon_sdk import AsyncCouponClient, CouponConflictError, CouponUnavailableError
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -416,6 +416,7 @@ class OrderService:
             if row is None:
                 raise OrderConflictError("order not found")
             coupon_id = row[0]
+            await self._increase_order_sales(session, order_id)
             if coupon_id is not None:
                 outbox = CouponOutbox(
                     order_id=order_id,
@@ -637,6 +638,7 @@ class OrderService:
                     )
                     .values(status="CLOSED", updated_at=now)
                 )
+                await self._increase_order_sales(session, order_id)
                 coupon_id = await session.scalar(
                     select(Order.coupon_id).where(Order.id == order_id)
                 )
@@ -725,6 +727,8 @@ class OrderService:
                         session, user_id=user_id, order_id=order_id
                     )
             await self._restore_order_stock(session, order_id)
+            if not claimed_created:
+                await self._decrease_order_sales(session, order_id)
             if claimed_created:
                 await session.execute(
                     update(PaymentRecord)
@@ -966,6 +970,7 @@ class OrderService:
                 raise OrderConflictError("order is not awaiting a refund decision")
             if req.approve:
                 await self._restore_order_stock(session, order_id)
+                await self._decrease_order_sales(session, order_id)
             await session.commit()
         except Exception:
             await session.rollback()
@@ -1203,6 +1208,40 @@ class OrderService:
                 update(Product)
                 .where(Product.id == item.product_id)
                 .values(stock=Product.stock + item.quantity)
+            )
+
+    async def _order_product_quantities(
+        self, session: AsyncSession, order_id: int
+    ) -> list[tuple[int, int]]:
+        rows = (
+            await session.execute(
+                select(OrderItem.product_id, func.sum(OrderItem.quantity))
+                .where(OrderItem.order_id == order_id)
+                .group_by(OrderItem.product_id)
+                .order_by(OrderItem.product_id.asc())
+            )
+        ).all()
+        return [(int(product_id), int(quantity)) for product_id, quantity in rows if quantity]
+
+    async def _increase_order_sales(self, session: AsyncSession, order_id: int) -> None:
+        for product_id, quantity in await self._order_product_quantities(session, order_id):
+            await session.execute(
+                update(Product)
+                .where(Product.id == product_id)
+                .values(sales_count=Product.sales_count + quantity)
+            )
+
+    async def _decrease_order_sales(self, session: AsyncSession, order_id: int) -> None:
+        for product_id, quantity in await self._order_product_quantities(session, order_id):
+            await session.execute(
+                update(Product)
+                .where(Product.id == product_id)
+                .values(
+                    sales_count=case(
+                        (Product.sales_count >= quantity, Product.sales_count - quantity),
+                        else_=0,
+                    )
+                )
             )
 
     async def _load_cart_items(

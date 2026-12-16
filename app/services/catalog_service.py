@@ -3,9 +3,9 @@
 import re
 from collections.abc import Iterable
 from decimal import ROUND_HALF_UP, Decimal
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,13 +17,32 @@ from app.schemas import (
     AddressResponse,
     CartItemResponse,
     CartItemUpsertRequest,
+    CatalogCategoryFacet,
+    CatalogProductsResponse,
+    CatalogShopOption,
+    ProductCategory,
     ProductCreateRequest,
     ProductResponse,
+    ProductSort,
     ProductUpdateRequest,
 )
 
 logger = get_logger(__name__)
 CENT = Decimal("0.01")
+PRODUCT_CATEGORY_ORDER: tuple[ProductCategory, ...] = (
+    "PERIPHERALS",
+    "DISPLAY",
+    "AUDIO",
+    "CHARGING",
+    "ACCESSORIES",
+)
+PRODUCT_CATEGORY_LABELS: dict[ProductCategory, str] = {
+    "PERIPHERALS": "键鼠外设",
+    "DISPLAY": "显示设备",
+    "AUDIO": "音频耳机",
+    "CHARGING": "充电配件",
+    "ACCESSORIES": "桌面配件",
+}
 MAX_SEARCH_UNITS = 24
 _MIN_ALNUM_TOKEN_LENGTH = 2
 _CJK_RUN_PATTERN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+")
@@ -148,6 +167,8 @@ def _product_response(product: Product) -> ProductResponse:
         price=product.price,
         stock=product.stock,
         status=product.status,
+        category=cast(ProductCategory, product.category),
+        sales_count=product.sales_count,
         image_url=product.image_url,
     )
 
@@ -180,12 +201,19 @@ class CatalogService:
     """Handles products, merchant SKU management, buyer cart, and addresses."""
 
     async def list_products(
-        self, session: AsyncSession, *, shop_number: int | None = None, keyword: str | None = None
+        self,
+        session: AsyncSession,
+        *,
+        shop_number: int | None = None,
+        keyword: str | None = None,
+        category: ProductCategory | None = None,
     ) -> list[ProductResponse]:
-        """List active (`status=1`) products with optional shop/keyword filters."""
+        """List active (`status=1`) products with optional shop/category/keyword filters."""
         stmt = select(Product).where(Product.status == 1)
         if shop_number is not None:
             stmt = stmt.where(Product.shop_number == shop_number)
+        if category is not None:
+            stmt = stmt.where(Product.category == category)
         if keyword is not None and keyword.strip():
             plan = _build_search_plan(keyword.strip())
             if not plan.units:
@@ -207,6 +235,116 @@ class CatalogService:
             return [_product_response(product) for product, _score in ranked]
         products = (await session.scalars(stmt.order_by(Product.id.desc()))).all()
         return [_product_response(product) for product in products]
+
+    async def list_catalog_products(
+        self,
+        session: AsyncSession,
+        *,
+        category: ProductCategory | None = None,
+        keyword: str | None = None,
+        shop_number: int | None = None,
+        min_price: Decimal | None = None,
+        max_price: Decimal | None = None,
+        in_stock_only: bool = False,
+        sort: ProductSort = "comprehensive",
+        page: int = 1,
+        page_size: int = 8,
+    ) -> CatalogProductsResponse:
+        """Query active products with filters, stable ranking, and global facets."""
+        stmt = select(Product).where(Product.status == 1)
+        if category is not None:
+            stmt = stmt.where(Product.category == category)
+        if shop_number is not None:
+            stmt = stmt.where(Product.shop_number == shop_number)
+        if min_price is not None:
+            stmt = stmt.where(Product.price >= min_price)
+        if max_price is not None:
+            stmt = stmt.where(Product.price <= max_price)
+        if in_stock_only:
+            stmt = stmt.where(Product.stock > 0)
+
+        keyword_text = keyword.strip() if keyword else ""
+        start = (page - 1) * page_size
+        page_products: list[Product]
+        if keyword_text:
+            plan = _build_search_plan(keyword_text)
+            if not plan.units:
+                ranked: list[tuple[Product, int]] = []
+            else:
+                conditions = [
+                    condition
+                    for unit in plan.units
+                    for condition in (
+                        Product.title.like(f"%{_escape_like(unit)}%", escape="\\"),
+                        Product.description.like(f"%{_escape_like(unit)}%", escape="\\"),
+                    )
+                ]
+                products = (await session.scalars(stmt.where(or_(*conditions)))).all()
+                ranked = [
+                    (product, score)
+                    for product in products
+                    if (score := _search_score(product, plan)) > 0
+                ]
+                if sort == "comprehensive":
+                    ranked.sort(key=lambda item: (-item[1], -item[0].sales_count, -item[0].id))
+                elif sort == "sales_desc":
+                    ranked.sort(key=lambda item: (-item[0].sales_count, -item[0].id))
+                elif sort == "price_asc":
+                    ranked.sort(key=lambda item: (item[0].price, -item[0].id))
+                else:
+                    ranked.sort(key=lambda item: (-item[0].price, -item[0].id))
+            total = len(ranked)
+            page_products = [product for product, _score in ranked[start : start + page_size]]
+        else:
+            count_stmt = select(func.count()).select_from(stmt.subquery())
+            total = int(await session.scalar(count_stmt) or 0)
+            if sort == "price_asc":
+                sorted_stmt = stmt.order_by(Product.price.asc(), Product.id.desc())
+            elif sort == "price_desc":
+                sorted_stmt = stmt.order_by(Product.price.desc(), Product.id.desc())
+            else:
+                sorted_stmt = stmt.order_by(Product.sales_count.desc(), Product.id.desc())
+            page_products = list(
+                (await session.scalars(sorted_stmt.offset(start).limit(page_size))).all()
+            )
+
+        category_rows = (
+            await session.execute(
+                select(Product.category, func.count())
+                .where(Product.status == 1)
+                .group_by(Product.category)
+            )
+        ).all()
+        category_counts = {str(code): int(count) for code, count in category_rows}
+        categories = [
+            CatalogCategoryFacet(
+                code=code,
+                label=PRODUCT_CATEGORY_LABELS[code],
+                count=category_counts.get(code, 0),
+            )
+            for code in PRODUCT_CATEGORY_ORDER
+        ]
+        shop_rows = (
+            await session.execute(
+                select(Product.shop_number, func.count())
+                .where(Product.status == 1)
+                .group_by(Product.shop_number)
+                .order_by(Product.shop_number.asc())
+            )
+        ).all()
+        shops = [
+            CatalogShopOption(shop_number=str(shop_number_value), product_count=int(count))
+            for shop_number_value, count in shop_rows
+        ]
+        return CatalogProductsResponse(
+            items=[_product_response(product) for product in page_products],
+            total=total,
+            page=page,
+            page_size=page_size,
+            has_more=page * page_size < total,
+            categories=categories,
+            shops=shops,
+        )
 
     async def get_product(self, session: AsyncSession, product_id: int) -> ProductResponse:
         """Return one active product by ID, or raise when it is missing or inactive."""
@@ -241,6 +379,7 @@ class CatalogService:
             price=req.price,
             stock=req.stock,
             status=req.status,
+            category=req.category,
             image_url=req.image_url,
         )
         session.add(product)

@@ -1,6 +1,7 @@
 """REST API routes for Auth, Catalog, Cart, Addresses, Checkout/Orders, Merchant, and Ops."""
 
 import asyncio
+from decimal import Decimal
 from typing import Annotated, Any
 from uuid import uuid4
 
@@ -29,6 +30,7 @@ from app.schemas import (
     AuthTokenResponse,
     CartItemResponse,
     CartItemUpsertRequest,
+    CatalogProductsResponse,
     ChatConversationCreateRequest,
     ChatConversationResponse,
     ChatMessageCreateRequest,
@@ -46,9 +48,11 @@ from app.schemas import (
     PaymentCallbackResponse,
     PaymentCreateRequest,
     PaymentRecordResponse,
+    ProductCategory,
     ProductCreateRequest,
     ProductImageUploadResponse,
     ProductResponse,
+    ProductSort,
     ProductUpdateRequest,
     PublicConfigResponse,
     RefundCreateRequest,
@@ -158,10 +162,42 @@ async def list_products(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     shop_number: Annotated[str | None, Query(pattern=POSITIVE_ID_PATTERN)] = None,
     keyword: str | None = Query(default=None, max_length=64),
+    category: ProductCategory | None = None,
 ) -> list[ProductResponse]:
     shop_id = int(shop_number) if shop_number is not None else None
     return await request.app.state.catalog_service.list_products(
-        session, shop_number=shop_id, keyword=keyword
+        session, shop_number=shop_id, keyword=keyword, category=category
+    )
+
+
+@router.get("/catalog/products", response_model=CatalogProductsResponse)
+async def list_catalog_products(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    category: ProductCategory | None = None,
+    keyword: str | None = Query(default=None, max_length=64),
+    shop_number: Annotated[str | None, Query(pattern=POSITIVE_ID_PATTERN)] = None,
+    min_price: Annotated[Decimal | None, Query(ge=Decimal("0"))] = None,
+    max_price: Annotated[Decimal | None, Query(ge=Decimal("0"))] = None,
+    in_stock_only: bool = False,
+    sort: ProductSort = "comprehensive",
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=50)] = 8,
+) -> CatalogProductsResponse:
+    if min_price is not None and max_price is not None and min_price > max_price:
+        raise HTTPException(status_code=422, detail="min_price cannot exceed max_price")
+    shop_id = int(shop_number) if shop_number is not None else None
+    return await request.app.state.catalog_service.list_catalog_products(
+        session,
+        category=category,
+        keyword=keyword,
+        shop_number=shop_id,
+        min_price=min_price,
+        max_price=max_price,
+        in_stock_only=in_stock_only,
+        sort=sort,
+        page=page,
+        page_size=page_size,
     )
 
 

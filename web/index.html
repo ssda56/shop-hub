@@ -61,6 +61,7 @@
     .line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.43; }
     .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
     .scrollbar-thin::-webkit-scrollbar-thumb { background: #DDDDDD; border-radius: 9999px; }
+    #catalog-category-nav, #catalog-sort-group { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -131,18 +132,72 @@
         <div class="pointer-events-none absolute -bottom-16 right-24 h-40 w-40 rounded-full bg-[#FFE4E6]"></div>
       </div>
 
+      <div id="catalog-browse" class="min-w-0 space-y-4">
+        <nav id="catalog-category-nav" class="scrollbar-thin flex w-full max-w-full gap-2 overflow-x-auto pb-1" aria-label="商品分类">
+        <button type="button" data-catalog-category="" aria-pressed="true" class="catalog-category-btn inline-flex shrink-0 items-center gap-2 rounded-full border border-brand bg-brand px-3.5 py-2 text-xs font-semibold text-white token-transition sm:text-sm"><span>全部</span><span data-catalog-category-count="all" class="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold text-white">0</span></button>
+        <button type="button" data-catalog-category="PERIPHERALS" aria-pressed="false" class="catalog-category-btn inline-flex shrink-0 items-center gap-2 rounded-full border border-line bg-white px-3.5 py-2 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand sm:text-sm"><span>键鼠外设</span><span data-catalog-category-count="PERIPHERALS" class="rounded-full bg-surface px-2 py-0.5 text-[10px] font-bold text-muted">0</span></button>
+        <button type="button" data-catalog-category="DISPLAY" aria-pressed="false" class="catalog-category-btn inline-flex shrink-0 items-center gap-2 rounded-full border border-line bg-white px-3.5 py-2 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand sm:text-sm"><span>显示设备</span><span data-catalog-category-count="DISPLAY" class="rounded-full bg-surface px-2 py-0.5 text-[10px] font-bold text-muted">0</span></button>
+        <button type="button" data-catalog-category="AUDIO" aria-pressed="false" class="catalog-category-btn inline-flex shrink-0 items-center gap-2 rounded-full border border-line bg-white px-3.5 py-2 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand sm:text-sm"><span>音频耳机</span><span data-catalog-category-count="AUDIO" class="rounded-full bg-surface px-2 py-0.5 text-[10px] font-bold text-muted">0</span></button>
+        <button type="button" data-catalog-category="CHARGING" aria-pressed="false" class="catalog-category-btn inline-flex shrink-0 items-center gap-2 rounded-full border border-line bg-white px-3.5 py-2 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand sm:text-sm"><span>充电配件</span><span data-catalog-category-count="CHARGING" class="rounded-full bg-surface px-2 py-0.5 text-[10px] font-bold text-muted">0</span></button>
+        <button type="button" data-catalog-category="ACCESSORIES" aria-pressed="false" class="catalog-category-btn inline-flex shrink-0 items-center gap-2 rounded-full border border-line bg-white px-3.5 py-2 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand sm:text-sm"><span>桌面配件</span><span data-catalog-category-count="ACCESSORIES" class="rounded-full bg-surface px-2 py-0.5 text-[10px] font-bold text-muted">0</span></button>
+        </nav>
+        <div id="catalog-toolbar" class="min-w-0 space-y-3 rounded-2xl border border-line bg-white p-3 soft-shadow sm:p-4">
+          <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+            <div class="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+              <span class="shrink-0 text-xs font-semibold text-muted">排序</span>
+              <div id="catalog-sort-group" class="scrollbar-thin flex max-w-full gap-2 overflow-x-auto pb-1" role="group" aria-label="排序方式">
+            <button type="button" data-catalog-sort="comprehensive" aria-pressed="true" class="catalog-sort-btn shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium token-transition border-brand bg-brand text-white">综合</button>
+            <button type="button" data-catalog-sort="sales_desc" aria-pressed="false" class="catalog-sort-btn shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium token-transition border-line bg-white text-ink hover:border-brand hover:text-brand">销量优先</button>
+            <button type="button" data-catalog-sort="price_asc" aria-pressed="false" class="catalog-sort-btn shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium token-transition border-line bg-white text-ink hover:border-brand hover:text-brand">价格升序</button>
+            <button type="button" data-catalog-sort="price_desc" aria-pressed="false" class="catalog-sort-btn shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium token-transition border-line bg-white text-ink hover:border-brand hover:text-brand">价格降序</button>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="catalog-in-stock-toggle" type="button" role="switch" aria-checked="false" class="inline-flex min-h-[36px] items-center gap-2 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand">
+                <span id="catalog-in-stock-track" class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-line token-transition">
+                  <span id="catalog-in-stock-thumb" class="inline-block h-4 w-4 translate-x-0.5 rounded-full bg-white shadow token-transition"></span>
+                </span>
+                <span>仅看有货</span>
+              </button>
+              <button id="catalog-reset-btn" type="button" class="inline-flex min-h-[36px] items-center justify-center rounded-full border border-line bg-white px-3 py-1.5 text-xs font-semibold text-ink token-transition hover:border-brand hover:text-brand">重置筛选</button>
+            </div>
+          </div>
+          <div class="flex min-w-0 flex-col gap-3 border-t border-line pt-3 md:flex-row md:flex-wrap md:items-end">
+            <form id="catalog-price-form" class="grid min-w-0 grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-end" novalidate>
+              <label class="block min-w-0 text-[11px] font-medium text-muted">最低价
+                <input id="catalog-min-price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" class="mt-1 w-full min-w-0 rounded-lg border border-line px-2.5 py-2 text-base text-ink outline-none focus:border-brand sm:w-24 sm:text-sm" />
+              </label>
+              <label class="block min-w-0 text-[11px] font-medium text-muted">最高价
+                <input id="catalog-max-price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="不限" class="mt-1 w-full min-w-0 rounded-lg border border-line px-2.5 py-2 text-base text-ink outline-none focus:border-brand sm:w-24 sm:text-sm" />
+              </label>
+              <button id="catalog-price-apply-btn" type="submit" class="col-span-2 inline-flex min-h-[38px] items-center justify-center rounded-full border border-brand bg-white px-4 py-1.5 text-xs font-semibold text-brand token-transition hover:bg-[#EEF2FF] sm:col-span-1">应用</button>
+            </form>
+            <label class="block min-w-0 text-[11px] font-medium text-muted md:ml-auto md:w-52">按店铺筛选
+              <select id="catalog-shop-filter" class="mt-1 w-full min-w-0 rounded-lg border border-line bg-white px-2.5 py-2 text-base text-ink outline-none focus:border-brand sm:text-sm">
+                <option value="">全部店铺</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      </div>
+
       <div class="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 class="text-xl font-bold text-ink">精选商品</h2>
           <p id="product-count" class="mt-1 text-sm text-muted">正在加载商品…</p>
         </div>
-        <div class="flex items-center gap-3">
-          <div id="product-filter-hint" class="text-xs text-muted"></div>
+        <div class="flex min-w-0 flex-wrap items-center gap-2">
+          <div id="product-filter-hint" class="min-w-0 break-words text-xs text-muted"></div>
           <button id="search-clear-btn" type="button" class="hidden rounded-full border border-line px-3 py-1 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand">清空搜索</button>
         </div>
       </div>
       <div id="product-grid" class="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4"></div>
       <div id="product-empty" class="hidden rounded-2xl border border-dashed border-line p-10 text-center text-sm text-muted">暂无商品，请确认已执行演示种子脚本。</div>
+      <div id="catalog-pagination" class="flex flex-col items-center gap-2 pt-1">
+        <p id="catalog-pagination-summary" class="text-xs text-muted">已展示 0 / 0 件</p>
+        <button id="catalog-load-more-btn" type="button" class="hidden inline-flex min-h-[40px] items-center justify-center rounded-full border border-brand bg-white px-6 py-2 text-sm font-semibold text-brand token-transition hover:bg-[#EEF2FF] disabled:cursor-not-allowed disabled:opacity-60">加载更多</button>
+        <p id="catalog-load-more-hint" class="hidden text-xs text-muted">已加载全部商品</p>
+      </div>
 
       <section id="orders-section" class="hidden space-y-4">
         <div class="flex items-center justify-between">
@@ -214,6 +269,14 @@
               <tr class="border-b border-line">
                 <th class="w-24 bg-surface px-4 py-2.5 font-medium text-muted sm:w-32">所属店铺</th>
                 <td id="product-detail-spec-shop" class="px-4 py-2.5 text-ink"></td>
+              </tr>
+              <tr class="border-b border-line">
+                <th class="w-24 bg-surface px-4 py-2.5 font-medium text-muted sm:w-32">商品分类</th>
+                <td id="product-detail-spec-category" class="px-4 py-2.5 text-ink"></td>
+              </tr>
+              <tr class="border-b border-line">
+                <th class="w-24 bg-surface px-4 py-2.5 font-medium text-muted sm:w-32">已售销量</th>
+                <td id="product-detail-spec-sales" class="px-4 py-2.5 text-ink"></td>
               </tr>
               <tr class="border-b border-line">
                 <th class="w-24 bg-surface px-4 py-2.5 font-medium text-muted sm:w-32">当前库存</th>
@@ -375,6 +438,15 @@
               <select id="product-status" class="mt-1 w-full rounded-lg border border-line bg-white px-3 py-2 text-base sm:text-sm text-ink outline-none focus:border-brand">
                 <option value="1">上架</option>
                 <option value="0">下架</option>
+              </select>
+            </label>
+            <label class="block text-xs font-medium text-muted">商品分类
+              <select id="product-category" class="mt-1 w-full rounded-lg border border-line bg-white px-3 py-2 text-base sm:text-sm text-ink outline-none focus:border-brand">
+                <option value="PERIPHERALS">键鼠外设</option>
+                <option value="DISPLAY">显示设备</option>
+                <option value="AUDIO">音频耳机</option>
+                <option value="CHARGING">充电配件</option>
+                <option value="ACCESSORIES" selected>桌面配件</option>
               </select>
             </label>
             <button id="product-submit" type="submit" class="w-full rounded-full bg-brand px-4 py-2.5 text-sm font-semibold text-white token-transition hover:bg-brandHover">发布商品</button>
@@ -748,6 +820,14 @@
         FAILED: "支付失败",
         CLOSED: "已关闭",
       };
+      const PRODUCT_CATEGORY_LABELS = {
+        PERIPHERALS: "键鼠外设",
+        DISPLAY: "显示设备",
+        AUDIO: "音频耳机",
+        CHARGING: "充电配件",
+        ACCESSORIES: "桌面配件",
+      };
+      const CATALOG_PAGE_SIZE = 8;
 
       const state = {
         token: localStorage.getItem(TOKEN_KEY) || "",
@@ -755,6 +835,20 @@
         guest: sessionStorage.getItem(GUEST_KEY) === "1",
         view: "buyer",
         products: [],
+        catalogTotal: 0,
+        catalogPage: 0,
+        catalogPageSize: CATALOG_PAGE_SIZE,
+        catalogHasMore: false,
+        catalogLoading: false,
+        catalogRequestSeq: 0,
+        catalogCategory: "",
+        catalogSort: "comprehensive",
+        catalogMinPrice: "",
+        catalogMaxPrice: "",
+        catalogInStockOnly: false,
+        catalogShopNumber: "",
+        catalogCategories: [],
+        catalogShops: [],
         merchantProducts: [],
         merchantOrders: [],
         merchantOrderStatus: "",
@@ -839,6 +933,10 @@
 
       function orderStatusLabel(status) {
         return ORDER_STATUS_LABELS[status] || status || "";
+      }
+
+      function productCategoryLabel(code) {
+        return PRODUCT_CATEGORY_LABELS[code] || PRODUCT_CATEGORY_LABELS.ACCESSORIES;
       }
 
       function statusBadge(status) {
@@ -1312,17 +1410,233 @@
           });
       }
 
-      function loadProducts() {
-        const query = state.searchKeyword ? "?keyword=" + encodeURIComponent(state.searchKeyword) : "";
-        return api("/api/v1/products" + query, { auth: false })
-          .then(function (products) {
-            state.products = products || [];
+      function catalogHasActiveFilters() {
+        return Boolean(
+          state.searchKeyword ||
+          state.catalogCategory ||
+          state.catalogMinPrice !== "" ||
+          state.catalogMaxPrice !== "" ||
+          state.catalogInStockOnly ||
+          state.catalogShopNumber ||
+          state.catalogSort !== "comprehensive"
+        );
+      }
+
+      function buildCatalogQuery(page) {
+        const params = new URLSearchParams();
+        if (state.searchKeyword) {
+          params.set("keyword", state.searchKeyword);
+        }
+        if (state.catalogCategory) {
+          params.set("category", state.catalogCategory);
+        }
+        if (state.catalogShopNumber) {
+          params.set("shop_number", state.catalogShopNumber);
+        }
+        if (state.catalogMinPrice !== "") {
+          params.set("min_price", state.catalogMinPrice);
+        }
+        if (state.catalogMaxPrice !== "") {
+          params.set("max_price", state.catalogMaxPrice);
+        }
+        if (state.catalogInStockOnly) {
+          params.set("in_stock_only", "true");
+        }
+        params.set("sort", state.catalogSort || "comprehensive");
+        params.set("page", String(page || 1));
+        params.set("page_size", String(state.catalogPageSize || CATALOG_PAGE_SIZE));
+        return "?" + params.toString();
+      }
+
+      function renderCatalogCategories() {
+        const counts = {};
+        let allCount = 0;
+        (state.catalogCategories || []).forEach(function (facet) {
+          const count = Math.max(0, Number(facet.count || 0));
+          counts[facet.code] = count;
+          allCount += count;
+        });
+        document.querySelectorAll("[data-catalog-category]").forEach(function (button) {
+          const code = button.dataset.catalogCategory || "";
+          const active = code === (state.catalogCategory || "");
+          button.setAttribute("aria-pressed", active ? "true" : "false");
+          button.className = "catalog-category-btn inline-flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-xs token-transition sm:text-sm " + (active ? "border-brand bg-brand font-semibold text-white" : "border-line bg-white font-medium text-ink hover:border-brand hover:text-brand");
+          const badge = button.querySelector("[data-catalog-category-count]");
+          if (badge) {
+            badge.textContent = String(code ? (counts[code] || 0) : allCount);
+            badge.className = "rounded-full px-2 py-0.5 text-[10px] font-bold " + (active ? "bg-white/20 text-white" : "bg-surface text-muted");
+          }
+        });
+      }
+
+      function renderCatalogSortState() {
+        document.querySelectorAll("[data-catalog-sort]").forEach(function (button) {
+          const active = (button.dataset.catalogSort || "") === state.catalogSort;
+          button.setAttribute("aria-pressed", active ? "true" : "false");
+          button.className = "catalog-sort-btn shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium token-transition " + (active ? "border-brand bg-brand text-white" : "border-line bg-white text-ink hover:border-brand hover:text-brand");
+        });
+      }
+
+      function renderCatalogStockToggle() {
+        const button = byId("catalog-in-stock-toggle");
+        const track = byId("catalog-in-stock-track");
+        const thumb = byId("catalog-in-stock-thumb");
+        if (!button || !track || !thumb) {
+          return;
+        }
+        const active = Boolean(state.catalogInStockOnly);
+        button.setAttribute("aria-checked", active ? "true" : "false");
+        track.className = "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full token-transition " + (active ? "bg-brand" : "bg-line");
+        thumb.className = "inline-block h-4 w-4 rounded-full bg-white shadow token-transition " + (active ? "translate-x-4" : "translate-x-0.5");
+      }
+
+      function renderCatalogShopOptions() {
+        const select = byId("catalog-shop-filter");
+        if (!select) {
+          return;
+        }
+        const selected = state.catalogShopNumber || "";
+        clearNode(select);
+        const allOption = createEl("option", "", "全部店铺");
+        allOption.value = "";
+        select.appendChild(allOption);
+        let selectedExists = !selected;
+        (state.catalogShops || []).forEach(function (shop) {
+          const option = createEl("option", "", "店铺 #" + shop.shop_number + " · " + Number(shop.product_count || 0) + " 件");
+          option.value = String(shop.shop_number);
+          if (option.value === selected) {
+            selectedExists = true;
+          }
+          select.appendChild(option);
+        });
+        if (selected && !selectedExists) {
+          const fallback = createEl("option", "", "店铺 #" + selected + " · 0 件");
+          fallback.value = selected;
+          select.appendChild(fallback);
+        }
+        select.value = selected;
+      }
+
+      function renderCatalogControls() {
+        renderCatalogCategories();
+        renderCatalogSortState();
+        renderCatalogStockToggle();
+        renderCatalogShopOptions();
+      }
+
+      function renderCatalogLoadMore() {
+        const summary = byId("catalog-pagination-summary");
+        const button = byId("catalog-load-more-btn");
+        const hint = byId("catalog-load-more-hint");
+        if (!summary || !button || !hint) {
+          return;
+        }
+        const shown = (state.products || []).length;
+        const total = Math.max(0, Number(state.catalogTotal || 0));
+        summary.textContent = "已展示 " + shown + " / " + total + " 件";
+        button.classList.toggle("hidden", !state.catalogHasMore);
+        button.disabled = Boolean(state.catalogLoading);
+        button.textContent = state.catalogLoading ? "加载中…" : "加载更多";
+        hint.classList.toggle("hidden", state.catalogHasMore || total === 0);
+        hint.textContent = "已加载全部 " + total + " 件商品";
+      }
+
+      function loadProducts(reset) {
+        const shouldReset = reset !== false;
+        const targetPage = shouldReset ? 1 : Math.max(1, state.catalogPage + 1);
+        state.catalogRequestSeq += 1;
+        const requestSeq = state.catalogRequestSeq;
+        state.catalogLoading = true;
+        renderCatalogLoadMore();
+        return api("/api/v1/catalog/products" + buildCatalogQuery(targetPage), { auth: false })
+          .then(function (payload) {
+            if (requestSeq !== state.catalogRequestSeq) {
+              return;
+            }
+            const items = payload && Array.isArray(payload.items) ? payload.items : [];
+            state.products = shouldReset ? items : (state.products || []).concat(items);
+            state.catalogTotal = Number(payload && payload.total) || 0;
+            state.catalogPage = Number(payload && payload.page) || targetPage;
+            state.catalogPageSize = Number(payload && payload.page_size) || CATALOG_PAGE_SIZE;
+            state.catalogHasMore = Boolean(payload && payload.has_more);
+            state.catalogCategories = (payload && payload.categories) || [];
+            state.catalogShops = (payload && payload.shops) || [];
+            renderCatalogCategories();
+            renderCatalogShopOptions();
+            renderProducts();
           })
           .catch(function (error) {
-            state.products = [];
-            showToast("商品加载失败：" + error.message, "error");
+            if (requestSeq !== state.catalogRequestSeq) {
+              return;
+            }
+            if (shouldReset) {
+              state.products = [];
+              state.catalogTotal = 0;
+              state.catalogPage = 0;
+              state.catalogHasMore = false;
+              renderProducts();
+            }
+            showToast("商品加载失败：" + (error && error.message ? error.message : "网络异常"), "error");
           })
-          .then(renderProducts);
+          .then(function () {
+            if (requestSeq === state.catalogRequestSeq) {
+              state.catalogLoading = false;
+              renderCatalogLoadMore();
+            }
+          });
+      }
+
+      function loadMoreCatalog() {
+        if (state.catalogLoading || !state.catalogHasMore) {
+          return Promise.resolve();
+        }
+        return loadProducts(false);
+      }
+
+      function readCatalogPriceInput(inputId, label) {
+        const raw = String(byId(inputId).value || "").trim();
+        if (!raw) {
+          return { valid: true, value: "" };
+        }
+        const amount = Number(raw);
+        if (!Number.isFinite(amount) || amount < 0) {
+          showToast(label + "需为不小于 0 的数字", "warning");
+          return { valid: false, value: "" };
+        }
+        return { valid: true, value: raw };
+      }
+
+      function applyCatalogPriceFilter() {
+        const minPrice = readCatalogPriceInput("catalog-min-price", "最低价");
+        if (!minPrice.valid) {
+          return;
+        }
+        const maxPrice = readCatalogPriceInput("catalog-max-price", "最高价");
+        if (!maxPrice.valid) {
+          return;
+        }
+        if (minPrice.value !== "" && maxPrice.value !== "" && Number(minPrice.value) > Number(maxPrice.value)) {
+          showToast("最低价不能高于最高价", "warning");
+          return;
+        }
+        state.catalogMinPrice = minPrice.value;
+        state.catalogMaxPrice = maxPrice.value;
+        loadProducts(true);
+      }
+
+      function resetCatalogFilters() {
+        state.catalogCategory = "";
+        state.catalogSort = "comprehensive";
+        state.catalogMinPrice = "";
+        state.catalogMaxPrice = "";
+        state.catalogInStockOnly = false;
+        state.catalogShopNumber = "";
+        state.searchKeyword = "";
+        byId("catalog-min-price").value = "";
+        byId("catalog-max-price").value = "";
+        renderCatalogControls();
+        syncSearchKeywordUi();
+        loadProducts(true);
       }
 
       function syncSearchKeywordUi() {
@@ -1652,16 +1966,35 @@
         clearNode(grid);
         const products = state.products || [];
         const keyword = state.searchKeyword;
-        byId("product-count").textContent = products.length ? "共 " + products.length + " 件上架商品" : "暂无上架商品";
+        const total = Math.max(0, Number(state.catalogTotal || 0));
+        byId("product-count").textContent = total > 0 ? "共 " + total + " 件商品 · 已展示 " + products.length + " 件" : "共 0 件商品";
         const empty = byId("product-empty");
         empty.classList.toggle("hidden", products.length > 0);
         empty.textContent = keyword && products.length === 0
           ? "未找到与「" + keyword + "」相关的商品，换个关键词试试。"
-          : "暂无商品，请确认已执行演示种子脚本。";
-        byId("product-filter-hint").textContent = keyword ? "关键词：" + keyword : "";
+          : catalogHasActiveFilters() && products.length === 0
+            ? "没有符合当前筛选条件的商品，试试调整或重置筛选。"
+            : "暂无商品，请确认已执行演示种子脚本。";
+        const hintParts = [];
+        if (keyword) {
+          hintParts.push("关键词：" + keyword);
+        }
+        if (state.catalogCategory) {
+          hintParts.push("分类：" + productCategoryLabel(state.catalogCategory));
+        }
+        if (state.catalogMinPrice !== "" || state.catalogMaxPrice !== "") {
+          hintParts.push("价格：" + (state.catalogMinPrice !== "" ? state.catalogMinPrice : "0") + "–" + (state.catalogMaxPrice !== "" ? state.catalogMaxPrice : "不限"));
+        }
+        if (state.catalogInStockOnly) {
+          hintParts.push("仅看有货");
+        }
+        if (state.catalogShopNumber) {
+          hintParts.push("店铺 #" + state.catalogShopNumber);
+        }
+        byId("product-filter-hint").textContent = hintParts.join(" · ");
         byId("search-clear-btn").classList.toggle("hidden", !keyword);
         products.forEach(function (product) {
-          const card = createEl("article", "group flex flex-col overflow-hidden rounded-2xl border border-line bg-white soft-shadow token-transition hover:-translate-y-0.5");
+          const card = createEl("article", "group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-white soft-shadow token-transition hover:-translate-y-0.5");
           const cover = createEl("div", "relative flex h-32 cursor-pointer items-center justify-center bg-surface sm:h-44");
           cover.addEventListener("click", function () { openProductDetail(product); });
           if (product.image_url) {
@@ -1679,10 +2012,14 @@
           }
           cover.appendChild(createEl("span", "absolute left-3 top-3 rounded-full bg-deal px-2.5 py-1 text-[11px] font-bold text-white", "券后更省"));
           card.appendChild(cover);
-          const body = createEl("div", "flex flex-1 flex-col p-2.5 sm:p-4");
+          const body = createEl("div", "flex min-w-0 flex-1 flex-col p-2.5 sm:p-4");
           const title = createEl("h3", "line-clamp-2 min-h-[34px] cursor-pointer text-xs font-medium leading-[1.43] text-ink sm:min-h-[43px] sm:text-[15px]", product.title);
           title.addEventListener("click", function () { openProductDetail(product); });
           body.appendChild(title);
+          const metaRow = createEl("div", "mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1");
+          metaRow.appendChild(createEl("span", "max-w-full truncate rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[10px] font-semibold text-brand", productCategoryLabel(product.category)));
+          metaRow.appendChild(createEl("span", "text-[11px] text-muted", "已售 " + Math.max(0, Number(product.sales_count || 0)) + " 件"));
+          body.appendChild(metaRow);
           const priceRow = createEl("div", "mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5");
           priceRow.appendChild(createEl("span", "text-base font-bold text-ink sm:text-xl", money(product.price)));
           priceRow.appendChild(createEl("span", "text-xs text-muted", "券后试算更省"));
@@ -1699,6 +2036,7 @@
           card.appendChild(body);
           grid.appendChild(card);
         });
+        renderCatalogLoadMore();
       }
 
       function productIdFromLocation() {
@@ -1811,6 +2149,8 @@
         byId("product-detail-description").textContent = product.description || "暂无详细介绍。";
         byId("product-detail-spec-id").textContent = String(product.id);
         byId("product-detail-spec-shop").textContent = "店铺 #" + product.shop_number + " 官方店";
+        byId("product-detail-spec-category").textContent = productCategoryLabel(product.category);
+        byId("product-detail-spec-sales").textContent = Math.max(0, Number(product.sales_count || 0)) + " 件";
         byId("product-detail-spec-stock").textContent = stock + " 件";
         updateProductDetailControls();
       }
@@ -2796,9 +3136,13 @@
             cover.appendChild(productIcon(product.title, "h-12 w-12"));
           }
           summary.appendChild(cover);
-          const info = createEl("div", "min-w-0");
+          const info = createEl("div", "min-w-0 flex-1");
           info.appendChild(createEl("div", "truncate text-sm font-semibold text-ink", product.title));
           info.appendChild(createEl("div", "mt-1 text-xs text-muted", "价格 " + money(product.price) + " · 库存 " + product.stock));
+          const metaRow = createEl("div", "mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1");
+          metaRow.appendChild(createEl("span", "rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[10px] font-semibold text-brand", productCategoryLabel(product.category)));
+          metaRow.appendChild(createEl("span", "text-[11px] text-muted", "已售 " + Math.max(0, Number(product.sales_count || 0)) + " 件"));
+          info.appendChild(metaRow);
           summary.appendChild(info);
           top.appendChild(summary);
           const online = Number(product.status) === 1;
@@ -2826,6 +3170,7 @@
         byId("product-price").value = product.price;
         byId("product-stock").value = product.stock;
         byId("product-status").value = String(product.status);
+        byId("product-category").value = product.category || "ACCESSORIES";
         state.productImageUrl = product.image_url || null;
         byId("product-image-input").value = "";
         byId("product-image-status").textContent = product.image_url ? "已回显现有图片" : "";
@@ -2841,6 +3186,7 @@
         byId("product-id").value = "";
         byId("product-form").reset();
         byId("product-status").value = "1";
+        byId("product-category").value = "ACCESSORIES";
         state.productImageUrl = null;
         byId("product-image-status").textContent = "";
         renderProductImagePreview();
@@ -2945,13 +3291,14 @@
           price: Number(byId("product-price").value),
           stock: Number(byId("product-stock").value),
           status: Number(byId("product-status").value),
+          category: byId("product-category").value,
           image_url: state.productImageUrl || null,
         };
         try {
           if (state.editingProductId) {
             const updated = await api("/api/v1/merchant/products/" + state.editingProductId, {
               method: "PATCH",
-              body: { title: payload.title, description: payload.description, price: payload.price, stock: payload.stock, status: payload.status, image_url: payload.image_url },
+              body: { title: payload.title, description: payload.description, price: payload.price, stock: payload.stock, status: payload.status, category: payload.category, image_url: payload.image_url },
             });
             showToast("商品已更新：" + updated.title, "success");
           } else {
@@ -4294,6 +4641,41 @@
         byId("search-clear-btn").addEventListener("click", function () {
           applySearchKeyword("");
         });
+        document.querySelectorAll("[data-catalog-category]").forEach(function (button) {
+          button.addEventListener("click", function () {
+            const nextCategory = button.dataset.catalogCategory || "";
+            if (state.catalogCategory === nextCategory) {
+              return;
+            }
+            state.catalogCategory = nextCategory;
+            renderCatalogCategories();
+            loadProducts(true);
+          });
+        });
+        document.querySelectorAll("[data-catalog-sort]").forEach(function (button) {
+          button.addEventListener("click", function () {
+            state.catalogSort = button.dataset.catalogSort || "comprehensive";
+            renderCatalogSortState();
+            loadProducts(true);
+          });
+        });
+        byId("catalog-price-form").addEventListener("submit", function (event) {
+          event.preventDefault();
+          applyCatalogPriceFilter();
+        });
+        byId("catalog-in-stock-toggle").addEventListener("click", function () {
+          state.catalogInStockOnly = !state.catalogInStockOnly;
+          renderCatalogStockToggle();
+          loadProducts(true);
+        });
+        byId("catalog-shop-filter").addEventListener("change", function (event) {
+          state.catalogShopNumber = String(event.target.value || "");
+          loadProducts(true);
+        });
+        byId("catalog-reset-btn").addEventListener("click", resetCatalogFilters);
+        byId("catalog-load-more-btn").addEventListener("click", function () {
+          loadMoreCatalog();
+        });
         byId("mobile-search-trigger").addEventListener("click", openMobileSearch);
         byId("mobile-search-back").addEventListener("click", closeMobileSearch);
         byId("mobile-search-form").addEventListener("submit", function (event) {
@@ -4553,6 +4935,8 @@
       function init() {
         bindEvents();
         renderProductImagePreview();
+        renderCatalogControls();
+        renderCatalogLoadMore();
         renderAuthState();
         renderMerchantOrderFilters();
         renderCouponCenterLink();

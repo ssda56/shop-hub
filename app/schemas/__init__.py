@@ -14,6 +14,8 @@ PositiveId = Annotated[str, Field(pattern=POSITIVE_ID_PATTERN)]
 PRODUCT_IMAGE_URL_PATTERN = r"^/uploads/products/[a-f0-9]{32}\.(png|jpg|webp)$"
 ProductImageUrl = Annotated[str, Field(max_length=255, pattern=PRODUCT_IMAGE_URL_PATTERN)]
 PaymentChannel = Literal["ALIPAY", "WECHAT", "MOCK_CARD"]
+ProductCategory = Literal["PERIPHERALS", "DISPLAY", "AUDIO", "CHARGING", "ACCESSORIES"]
+ProductSort = Literal["comprehensive", "sales_desc", "price_asc", "price_desc"]
 
 
 class RegisterRequest(BaseModel):
@@ -70,6 +72,7 @@ class ProductCreateRequest(BaseModel):
     price: Decimal = Field(..., gt=0)
     stock: int = Field(..., ge=0)
     status: Literal[0, 1] = 1
+    category: ProductCategory = "ACCESSORIES"
     image_url: ProductImageUrl | None = None
 
 
@@ -79,6 +82,7 @@ class ProductUpdateRequest(BaseModel):
     price: Decimal | None = Field(default=None, gt=0)
     stock: int | None = Field(default=None, ge=0)
     status: Literal[0, 1] | None = None
+    category: ProductCategory | None = None
     image_url: ProductImageUrl | None = None
 
 
@@ -90,7 +94,30 @@ class ProductResponse(BaseModel):
     price: Decimal
     stock: int
     status: int
+    category: ProductCategory
+    sales_count: int
     image_url: ProductImageUrl | None = None
+
+
+class CatalogCategoryFacet(BaseModel):
+    code: ProductCategory
+    label: str
+    count: int
+
+
+class CatalogShopOption(BaseModel):
+    shop_number: str
+    product_count: int
+
+
+class CatalogProductsResponse(BaseModel):
+    items: list[ProductResponse]
+    total: int
+    page: int
+    page_size: int
+    has_more: bool
+    categories: list[CatalogCategoryFacet]
+    shops: list[CatalogShopOption]
 
 
 class ProductImageUploadResponse(BaseModel):
