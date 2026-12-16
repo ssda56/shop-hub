@@ -5,16 +5,17 @@ from contextlib import suppress
 from datetime import datetime
 
 from coupon_sdk import AsyncCouponClient
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.database import DatabaseManager
 from app.core.logging import get_logger
-from app.models import CouponOutbox, Order, OrderItem, Product
+from app.models import CouponOutbox, Order
 from app.models.base import now_mysql_naive
 from app.schemas import OutboxEventResponse
-from app.services.outbox import dispatch_outbox_event, outbox_initial_retry_at
+from app.services.order_service import close_expired_order_now
+from app.services.outbox import dispatch_outbox_event
 
 logger = get_logger(__name__)
 BATCH_SIZE = 100
@@ -154,60 +155,23 @@ class BackgroundSweepers:
 
     async def _close_expired_order(self, order_id: int, now: datetime) -> bool:
         async with self._db.sessionmaker() as session:
-            outbox_id: int | None = None
             try:
-                result = await session.execute(
-                    update(Order)
-                    .where(
-                        Order.id == order_id,
-                        Order.status == "CREATED",
-                        Order.expires_at <= now,
-                    )
-                    .values(status="TIMEOUT_CLOSED", closed_at=now, updated_at=now)
-                )
-                if getattr(result, "rowcount", 0) != 1:
+                if not await close_expired_order_now(session, order_id, now):
                     return False
-                row = (
-                    await session.execute(
-                        select(Order.user_id, Order.coupon_id).where(Order.id == order_id)
+                event_id = await session.scalar(
+                    select(CouponOutbox.id).where(
+                        CouponOutbox.order_id == order_id,
+                        CouponOutbox.action == "RELEASE",
                     )
-                ).one_or_none()
-                if row is None:
-                    raise RuntimeError(f"order {order_id} vanished after claim")
-                user_id, coupon_id = row[0], row[1]
-                items = (
-                    await session.scalars(
-                        select(OrderItem)
-                        .where(OrderItem.order_id == order_id)
-                        .order_by(OrderItem.product_id.asc())
-                    )
-                ).all()
-                for item in items:
-                    await session.execute(
-                        update(Product)
-                        .where(Product.id == item.product_id)
-                        .values(stock=Product.stock + item.quantity)
-                    )
-                if coupon_id is not None:
-                    outbox = CouponOutbox(
-                        order_id=order_id,
-                        user_id=user_id,
-                        coupon_id=coupon_id,
-                        action="RELEASE",
-                        next_retry_at=outbox_initial_retry_at(now),
-                    )
-                    session.add(outbox)
-                    await session.flush()
-                    outbox_id = outbox.id
-                await session.commit()
+                )
             except Exception:
                 await session.rollback()
                 logger.exception("expired_order_close_failed", order_id=order_id)
                 return False
-            if outbox_id is not None:
+            if event_id is not None:
                 try:
                     await dispatch_outbox_event(
-                        session, self._coupons, self._settings, event_id=outbox_id
+                        session, self._coupons, self._settings, event_id=int(event_id)
                     )
                 except Exception:
                     await session.rollback()

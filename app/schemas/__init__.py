@@ -7,11 +7,13 @@ from typing import Annotated, Any, Literal, Self
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.core.security import UserRole
+from app.models.base import now_mysql_naive
 
 POSITIVE_ID_PATTERN = r"^[1-9][0-9]*$"
 PositiveId = Annotated[str, Field(pattern=POSITIVE_ID_PATTERN)]
 PRODUCT_IMAGE_URL_PATTERN = r"^/uploads/products/[a-f0-9]{32}\.(png|jpg|webp)$"
 ProductImageUrl = Annotated[str, Field(max_length=255, pattern=PRODUCT_IMAGE_URL_PATTERN)]
+PaymentChannel = Literal["ALIPAY", "WECHAT", "MOCK_CARD"]
 
 
 class RegisterRequest(BaseModel):
@@ -168,6 +170,7 @@ class OrderResponse(BaseModel):
     shipped_at: datetime | None = None
     completed_at: datetime | None = None
     created_at: datetime
+    server_time: datetime = Field(default_factory=now_mysql_naive)
     items: list[OrderItemResponse] = Field(default_factory=list)
 
 
@@ -181,6 +184,36 @@ class OrderShipRequest(BaseModel):
         if isinstance(value, str):
             return value.strip()
         return value
+
+
+class PaymentCreateRequest(BaseModel):
+    order_id: PositiveId
+    channel: PaymentChannel
+
+
+class PaymentCallbackRequest(BaseModel):
+    callback_id: str = Field(..., min_length=4, max_length=64)
+    outcome: Literal["SUCCESS", "FAILED"]
+    failure_reason: str | None = Field(default=None, max_length=255)
+
+
+class PaymentRecordResponse(BaseModel):
+    payment_id: str
+    order_id: str
+    user_id: str
+    channel: PaymentChannel
+    amount: Decimal
+    status: str
+    callback_id: str | None = None
+    failure_reason: str | None = None
+    paid_at: datetime | None = None
+    created_at: datetime
+
+
+class PaymentCallbackResponse(BaseModel):
+    payment: PaymentRecordResponse
+    order: OrderResponse
+    idempotent_replay: bool = False
 
 
 class RefundCreateRequest(BaseModel):

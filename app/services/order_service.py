@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
-from typing import NoReturn, TypedDict
+from typing import NoReturn, TypedDict, cast
 
 import httpx
 from coupon_sdk import AsyncCouponClient, CouponConflictError, CouponUnavailableError
@@ -13,7 +13,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, get_settings
 from app.core.logging import get_logger
 from app.core.snowflake import SnowflakeGenerator
-from app.models import Address, CartItem, CouponOutbox, Order, OrderItem, Product, Refund
+from app.models import (
+    Address,
+    CartItem,
+    CouponOutbox,
+    Order,
+    OrderItem,
+    PaymentRecord,
+    Product,
+    Refund,
+)
 from app.models.base import now_mysql_naive
 from app.schemas import (
     CheckoutCouponOption,
@@ -24,6 +33,11 @@ from app.schemas import (
     OrderItemResponse,
     OrderResponse,
     OrderShipRequest,
+    PaymentCallbackRequest,
+    PaymentCallbackResponse,
+    PaymentChannel,
+    PaymentCreateRequest,
+    PaymentRecordResponse,
     RefundCreateRequest,
     RefundDecisionRequest,
     RefundResponse,
@@ -53,6 +67,67 @@ class _ItemSnapshot(TypedDict):
 
 def _money(value: Decimal) -> Decimal:
     return value.quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+async def close_expired_order_now(session: AsyncSession, order_id: int, now: datetime) -> bool:
+    """Atomically close one expired CREATED order and release its reservations."""
+    try:
+        result = await session.execute(
+            update(Order)
+            .where(
+                Order.id == order_id,
+                Order.status == "CREATED",
+                Order.expires_at <= now,
+            )
+            .values(status="TIMEOUT_CLOSED", closed_at=now, updated_at=now)
+        )
+        if getattr(result, "rowcount", 0) != 1:
+            await session.rollback()
+            return False
+        row = (
+            await session.execute(
+                select(Order.user_id, Order.coupon_id).where(Order.id == order_id)
+            )
+        ).one_or_none()
+        if row is None:
+            raise RuntimeError(f"order {order_id} vanished after claim")
+        user_id, coupon_id = row[0], row[1]
+        items = (
+            await session.scalars(
+                select(OrderItem)
+                .where(OrderItem.order_id == order_id)
+                .order_by(OrderItem.product_id.asc())
+            )
+        ).all()
+        for item in items:
+            await session.execute(
+                update(Product)
+                .where(Product.id == item.product_id)
+                .values(stock=Product.stock + item.quantity)
+            )
+        if coupon_id is not None:
+            session.add(
+                CouponOutbox(
+                    order_id=order_id,
+                    user_id=user_id,
+                    coupon_id=coupon_id,
+                    action="RELEASE",
+                    next_retry_at=outbox_initial_retry_at(now),
+                )
+            )
+        await session.execute(
+            update(PaymentRecord)
+            .where(
+                PaymentRecord.order_id == order_id,
+                PaymentRecord.status == "PENDING",
+            )
+            .values(status="CLOSED", updated_at=now)
+        )
+        await session.commit()
+        return True
+    except Exception:
+        await session.rollback()
+        raise
 
 
 class OrderService:
@@ -296,12 +371,22 @@ class OrderService:
     async def get_order(
         self, session: AsyncSession, *, user_id: int, order_id: int
     ) -> OrderResponse:
-        """Return one order with item snapshots when it belongs to the buyer."""
+        """Return one owned order, closing it immediately when its countdown expired."""
+        now = now_mysql_naive()
         order = await session.scalar(
             select(Order).where(Order.id == order_id, Order.user_id == user_id)
         )
         if order is None:
             raise OrderConflictError("order not found")
+        if order.status == "CREATED" and order.expires_at <= now:
+            owned_order_id = order.id
+            closed = await close_expired_order_now(session, owned_order_id, now)
+            if closed:
+                await self._dispatch_release_outbox_for_order(session, owned_order_id)
+            refreshed = await session.get(Order, owned_order_id, populate_existing=True)
+            if refreshed is None:
+                raise OrderConflictError("order not found")
+            order = refreshed
         return await self._order_to_response(session, order)
 
     async def pay_order(
@@ -354,6 +439,255 @@ class OrderService:
         logger.info("order_paid", order_id=order_id, user_id=user_id)
         return await self._order_to_response(session, order)
 
+    async def create_payment(
+        self, session: AsyncSession, *, user_id: int, req: PaymentCreateRequest
+    ) -> PaymentRecordResponse:
+        """Create a new PENDING payment attempt for an owned, unexpired CREATED order."""
+        order_id = int(req.order_id)
+        order = await session.scalar(
+            select(Order).where(Order.id == order_id, Order.user_id == user_id).with_for_update()
+        )
+        if order is None:
+            raise OrderConflictError("order not found")
+        now = now_mysql_naive()
+        if order.status == "CREATED" and order.expires_at <= now:
+            closed = await close_expired_order_now(session, order_id, now)
+            if closed:
+                await self._dispatch_release_outbox_for_order(session, order_id)
+            raise OrderConflictError("order has expired and has been closed")
+        if order.status != "CREATED":
+            raise OrderConflictError(f"order cannot be paid in status {order.status}")
+        payment_id = self._id_gen.next_id()
+        try:
+            await session.execute(
+                update(PaymentRecord)
+                .where(
+                    PaymentRecord.order_id == order_id,
+                    PaymentRecord.status == "PENDING",
+                )
+                .values(status="CLOSED", updated_at=now)
+            )
+            session.add(
+                PaymentRecord(
+                    id=payment_id,
+                    order_id=order_id,
+                    user_id=user_id,
+                    channel=req.channel,
+                    amount=order.payable_amount,
+                    status="PENDING",
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
+        persisted = await session.get(PaymentRecord, payment_id, populate_existing=True)
+        if persisted is None:
+            raise OrderConflictError("payment was not persisted")
+        logger.info(
+            "payment_created",
+            payment_id=payment_id,
+            order_id=order_id,
+            channel=req.channel,
+        )
+        return self._build_payment_response(persisted)
+
+    async def list_order_payments(
+        self, session: AsyncSession, *, user_id: int, order_id: int
+    ) -> list[PaymentRecordResponse]:
+        """Return payment attempts for an owned order, newest first."""
+        owned_order_id = await session.scalar(
+            select(Order.id).where(Order.id == order_id, Order.user_id == user_id)
+        )
+        if owned_order_id is None:
+            raise OrderConflictError("order not found")
+        payments = (
+            await session.scalars(
+                select(PaymentRecord)
+                .where(
+                    PaymentRecord.order_id == order_id,
+                    PaymentRecord.user_id == user_id,
+                )
+                .order_by(PaymentRecord.id.desc())
+            )
+        ).all()
+        return [self._build_payment_response(payment) for payment in payments]
+
+    async def handle_payment_callback(
+        self,
+        session: AsyncSession,
+        *,
+        user_id: int,
+        payment_id: int,
+        req: PaymentCallbackRequest,
+    ) -> PaymentCallbackResponse:
+        """Apply a simulated payment callback with DB-backed idempotency and atomic settlement."""
+        replay = await self._existing_callback_replay(
+            session, payment_id=payment_id, user_id=user_id, callback_id=req.callback_id
+        )
+        if replay is not None:
+            return replay
+        payment = await session.get(PaymentRecord, payment_id, populate_existing=True)
+        if payment is None or payment.user_id != user_id:
+            raise OrderConflictError("payment not found")
+        order = await session.get(Order, payment.order_id, populate_existing=True)
+        if order is None or order.user_id != user_id:
+            raise OrderConflictError("order not found")
+        if payment.status != "PENDING":
+            if payment.status == "SUCCESS" and order.status == "PAID" and req.outcome == "SUCCESS":
+                return PaymentCallbackResponse(
+                    payment=self._build_payment_response(payment),
+                    order=await self._order_to_response(session, order),
+                    idempotent_replay=True,
+                )
+            raise OrderConflictError(f"payment is already {payment.status}")
+
+        now = now_mysql_naive()
+        order_id = payment.order_id
+        if req.outcome == "FAILED":
+            try:
+                result = await session.execute(
+                    update(PaymentRecord)
+                    .where(
+                        PaymentRecord.id == payment_id,
+                        PaymentRecord.user_id == user_id,
+                        PaymentRecord.status == "PENDING",
+                    )
+                    .values(
+                        status="FAILED",
+                        callback_id=req.callback_id,
+                        failure_reason=req.failure_reason,
+                        updated_at=now,
+                    )
+                )
+                if getattr(result, "rowcount", 0) != 1:
+                    await session.rollback()
+                    replay = await self._existing_callback_replay(
+                        session,
+                        payment_id=payment_id,
+                        user_id=user_id,
+                        callback_id=req.callback_id,
+                    )
+                    if replay is not None:
+                        return replay
+                    raise OrderConflictError("payment is no longer pending")
+                await session.commit()
+            except IntegrityError as exc:
+                await session.rollback()
+                replay = await self._existing_callback_replay(
+                    session,
+                    payment_id=payment_id,
+                    user_id=user_id,
+                    callback_id=req.callback_id,
+                )
+                if replay is not None:
+                    return replay
+                raise OrderConflictError("callback_id is already in use") from exc
+            except Exception:
+                await session.rollback()
+                raise
+            updated_payment = await session.get(PaymentRecord, payment_id, populate_existing=True)
+            updated_order = await session.get(Order, order_id, populate_existing=True)
+            if updated_payment is None or updated_order is None:
+                raise OrderConflictError("payment or order not found")
+            logger.info("payment_failed", payment_id=payment_id, order_id=order_id)
+            return PaymentCallbackResponse(
+                payment=self._build_payment_response(updated_payment),
+                order=await self._order_to_response(session, updated_order),
+                idempotent_replay=False,
+            )
+
+        outbox_id: int | None = None
+        try:
+            order_result = await session.execute(
+                update(Order)
+                .where(
+                    Order.id == order_id,
+                    Order.user_id == user_id,
+                    Order.status == "CREATED",
+                    Order.expires_at > now,
+                )
+                .values(status="PAID", paid_at=now, updated_at=now)
+            )
+            if getattr(order_result, "rowcount", 0) == 1:
+                payment_result = await session.execute(
+                    update(PaymentRecord)
+                    .where(
+                        PaymentRecord.id == payment_id,
+                        PaymentRecord.user_id == user_id,
+                        PaymentRecord.status == "PENDING",
+                    )
+                    .values(
+                        status="SUCCESS",
+                        callback_id=req.callback_id,
+                        paid_at=now,
+                        updated_at=now,
+                    )
+                )
+                if getattr(payment_result, "rowcount", 0) != 1:
+                    raise OrderConflictError("payment is no longer pending")
+                await session.execute(
+                    update(PaymentRecord)
+                    .where(
+                        PaymentRecord.order_id == order_id,
+                        PaymentRecord.id != payment_id,
+                        PaymentRecord.status == "PENDING",
+                    )
+                    .values(status="CLOSED", updated_at=now)
+                )
+                coupon_id = await session.scalar(
+                    select(Order.coupon_id).where(Order.id == order_id)
+                )
+                if coupon_id is not None:
+                    outbox = CouponOutbox(
+                        order_id=order_id,
+                        user_id=user_id,
+                        coupon_id=coupon_id,
+                        action="REDEEM",
+                        next_retry_at=outbox_initial_retry_at(now),
+                    )
+                    session.add(outbox)
+                    await session.flush()
+                    outbox_id = outbox.id
+                await session.commit()
+            else:
+                await session.rollback()
+                return await self._handle_lost_success_claim(
+                    session,
+                    payment_id=payment_id,
+                    order_id=order_id,
+                    user_id=user_id,
+                    now=now_mysql_naive(),
+                )
+        except IntegrityError as exc:
+            await session.rollback()
+            replay = await self._existing_callback_replay(
+                session,
+                payment_id=payment_id,
+                user_id=user_id,
+                callback_id=req.callback_id,
+            )
+            if replay is not None:
+                return replay
+            raise OrderConflictError("callback_id is already in use") from exc
+        except Exception:
+            await session.rollback()
+            raise
+        if outbox_id is not None:
+            await self._dispatch_eagerly(session, outbox_id)
+        persisted_payment = await session.get(PaymentRecord, payment_id, populate_existing=True)
+        persisted_order = await session.get(Order, order_id, populate_existing=True)
+        if persisted_payment is None or persisted_order is None:
+            raise OrderConflictError("payment or order not found")
+        logger.info("payment_succeeded", payment_id=payment_id, order_id=order_id)
+        return PaymentCallbackResponse(
+            payment=self._build_payment_response(persisted_payment),
+            order=await self._order_to_response(session, persisted_order),
+            idempotent_replay=False,
+        )
+
     async def cancel_order(
         self, session: AsyncSession, *, user_id: int, order_id: int
     ) -> OrderResponse:
@@ -392,6 +726,14 @@ class OrderService:
                     )
             await self._restore_order_stock(session, order_id)
             if claimed_created:
+                await session.execute(
+                    update(PaymentRecord)
+                    .where(
+                        PaymentRecord.order_id == order_id,
+                        PaymentRecord.status == "PENDING",
+                    )
+                    .values(status="CLOSED", updated_at=now)
+                )
                 row = (
                     await session.execute(select(Order.coupon_id).where(Order.id == order_id))
                 ).one_or_none()
@@ -760,6 +1102,94 @@ class OrderService:
             raise OrderConflictError("refund does not belong to this merchant")
         raise OrderConflictError(f"refund already {refund.status}")
 
+    async def _existing_callback_replay(
+        self,
+        session: AsyncSession,
+        *,
+        payment_id: int,
+        user_id: int,
+        callback_id: str,
+    ) -> PaymentCallbackResponse | None:
+        existing = await session.scalar(
+            select(PaymentRecord)
+            .where(PaymentRecord.callback_id == callback_id)
+            .execution_options(populate_existing=True)
+        )
+        if existing is None:
+            return None
+        if existing.id != payment_id or existing.user_id != user_id:
+            raise OrderConflictError("callback_id already belongs to another payment")
+        order = await session.get(Order, existing.order_id, populate_existing=True)
+        if order is None or order.user_id != user_id:
+            raise OrderConflictError("order not found")
+        return PaymentCallbackResponse(
+            payment=self._build_payment_response(existing),
+            order=await self._order_to_response(session, order),
+            idempotent_replay=True,
+        )
+
+    async def _handle_lost_success_claim(
+        self,
+        session: AsyncSession,
+        *,
+        payment_id: int,
+        order_id: int,
+        user_id: int,
+        now: datetime,
+    ) -> PaymentCallbackResponse:
+        payment = await session.get(PaymentRecord, payment_id, populate_existing=True)
+        order = await session.get(Order, order_id, populate_existing=True)
+        if (
+            payment is not None
+            and payment.user_id == user_id
+            and payment.status == "SUCCESS"
+            and order is not None
+            and order.user_id == user_id
+            and order.status == "PAID"
+        ):
+            return PaymentCallbackResponse(
+                payment=self._build_payment_response(payment),
+                order=await self._order_to_response(session, order),
+                idempotent_replay=True,
+            )
+        if (
+            order is not None
+            and order.user_id == user_id
+            and order.status == "CREATED"
+            and order.expires_at <= now
+        ):
+            closed = await close_expired_order_now(session, order_id, now)
+            if closed:
+                await self._dispatch_release_outbox_for_order(session, order_id)
+                raise OrderConflictError("order has expired and payment was closed")
+            order = await session.get(Order, order_id, populate_existing=True)
+        if order is None or order.user_id != user_id:
+            raise OrderConflictError("order not found")
+        await session.execute(
+            update(PaymentRecord)
+            .where(
+                PaymentRecord.id == payment_id,
+                PaymentRecord.status == "PENDING",
+            )
+            .values(status="CLOSED", updated_at=now)
+        )
+        await session.commit()
+        if order.status == "PAID":
+            raise OrderConflictError("order has already been paid by another payment")
+        raise OrderConflictError(f"order cannot be paid in status {order.status}")
+
+    async def _dispatch_release_outbox_for_order(
+        self, session: AsyncSession, order_id: int
+    ) -> None:
+        event_id = await session.scalar(
+            select(CouponOutbox.id).where(
+                CouponOutbox.order_id == order_id,
+                CouponOutbox.action == "RELEASE",
+            )
+        )
+        if event_id is not None:
+            await self._dispatch_eagerly(session, int(event_id))
+
     async def _restore_order_stock(self, session: AsyncSession, order_id: int) -> None:
         items = (
             await session.scalars(
@@ -855,6 +1285,7 @@ class OrderService:
             shipped_at=order.shipped_at,
             completed_at=order.completed_at,
             created_at=order.created_at,
+            server_time=now_mysql_naive(),
             items=[
                 OrderItemResponse(
                     product_id=str(item.product_id),
@@ -866,6 +1297,21 @@ class OrderService:
                 )
                 for item in items
             ],
+        )
+
+    @staticmethod
+    def _build_payment_response(payment: PaymentRecord) -> PaymentRecordResponse:
+        return PaymentRecordResponse(
+            payment_id=str(payment.id),
+            order_id=str(payment.order_id),
+            user_id=str(payment.user_id),
+            channel=cast(PaymentChannel, payment.channel),
+            amount=payment.amount,
+            status=payment.status,
+            callback_id=payment.callback_id,
+            failure_reason=payment.failure_reason,
+            paid_at=payment.paid_at,
+            created_at=payment.created_at,
         )
 
     @staticmethod

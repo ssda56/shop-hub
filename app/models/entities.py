@@ -144,6 +144,28 @@ class Refund(Base):
     )
 
 
+class PaymentRecord(Base):
+    __tablename__ = "t_payment_record"
+    __table_args__ = (
+        UniqueConstraint("callback_id", name="uk_payment_callback_id"),
+        Index("idx_payment_order_created", "order_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    order_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    channel: Mapped[str] = mapped_column(String(32), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="PENDING")
+    callback_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    failure_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now_mysql_naive)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=now_mysql_naive, onupdate=now_mysql_naive
+    )
+
+
 class CouponOutbox(Base):
     __tablename__ = "t_coupon_outbox"
     __table_args__ = (

@@ -229,6 +229,107 @@
       </div>
     </section>
 
+    <section id="view-cashier" data-view-panel="cashier" class="hidden space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <button id="cashier-back-btn" type="button" class="inline-flex min-h-[40px] items-center gap-1 rounded-full border border-line px-4 py-2 text-sm font-medium text-ink token-transition hover:border-brand hover:text-brand">← 返回我的订单</button>
+        <div class="flex flex-wrap items-center gap-2 text-sm text-muted">
+          <span>订单号</span>
+          <span id="cashier-order-id" class="font-semibold text-ink">—</span>
+          <span id="cashier-header-status" class="inline-flex items-center"></span>
+        </div>
+      </div>
+
+      <div class="rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-xs font-semibold leading-relaxed text-[#92400E] sm:text-sm">
+        模拟支付收银台 · 仅用于交易流程演示，不涉及真实资金
+      </div>
+
+      <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div class="order-last space-y-6 lg:order-none">
+          <div class="rounded-2xl border border-line bg-white p-5 soft-shadow sm:p-6">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div class="text-xs font-medium text-muted">订单实付金额</div>
+                <div id="cashier-payable-amount" class="mt-1 text-3xl font-bold text-deal sm:text-4xl">¥0.00</div>
+              </div>
+              <div id="cashier-order-brief" class="text-right text-xs leading-relaxed text-muted"></div>
+            </div>
+            <div id="cashier-amount-breakdown" class="mt-3 flex flex-wrap gap-2 text-xs"></div>
+            <div id="cashier-items" class="mt-4"></div>
+          </div>
+
+          <div class="rounded-2xl border border-line bg-white p-5 soft-shadow">
+            <h2 class="text-base font-bold text-ink">选择模拟支付方式</h2>
+            <p class="mt-1 text-xs text-muted">仅模拟支付体验，不会产生真实扣款。</p>
+            <div id="cashier-channel-list" class="mt-4 grid gap-3 sm:grid-cols-3">
+              <label data-cashier-channel-card="ALIPAY" class="flex cursor-pointer items-start gap-3 rounded-2xl border border-brand bg-[#EEF2FF] p-4 token-transition">
+                <input id="cashier-channel-alipay" class="mt-0.5 text-base sm:text-sm" type="radio" name="cashier-channel" value="ALIPAY" checked />
+                <span class="min-w-0">
+                  <span class="block text-sm font-semibold text-ink">支付宝模拟 ALIPAY</span>
+                  <span class="mt-1 block text-[11px] leading-relaxed text-muted">模拟扫码支付体验</span>
+                </span>
+              </label>
+              <label data-cashier-channel-card="WECHAT" class="flex cursor-pointer items-start gap-3 rounded-2xl border border-line bg-white p-4 token-transition hover:border-brand">
+                <input id="cashier-channel-wechat" class="mt-0.5 text-base sm:text-sm" type="radio" name="cashier-channel" value="WECHAT" />
+                <span class="min-w-0">
+                  <span class="block text-sm font-semibold text-ink">微信支付模拟 WECHAT</span>
+                  <span class="mt-1 block text-[11px] leading-relaxed text-muted">模拟微信支付体验</span>
+                </span>
+              </label>
+              <label data-cashier-channel-card="MOCK_CARD" class="flex cursor-pointer items-start gap-3 rounded-2xl border border-line bg-white p-4 token-transition hover:border-brand">
+                <input id="cashier-channel-mock-card" class="mt-0.5 text-base sm:text-sm" type="radio" name="cashier-channel" value="MOCK_CARD" />
+                <span class="min-w-0">
+                  <span class="block text-sm font-semibold text-ink">模拟银行卡 MOCK_CARD</span>
+                  <span class="mt-1 block text-[11px] leading-relaxed text-muted">模拟银行卡快捷支付</span>
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <div class="rounded-2xl border border-line bg-white p-5 soft-shadow">
+            <h2 class="text-base font-bold text-ink">历史支付尝试记录</h2>
+            <p class="mt-1 text-xs text-muted">失败、关闭及成功流水均会保留，可切换渠道重新发起模拟支付。</p>
+            <div id="cashier-payment-list" class="mt-4 space-y-2"></div>
+            <div id="cashier-payment-empty" class="mt-4 rounded-xl border border-dashed border-line p-5 text-center text-xs text-muted">暂无支付尝试记录。</div>
+          </div>
+        </div>
+
+        <aside class="order-first space-y-4 lg:order-none lg:sticky lg:top-24 lg:self-start">
+          <div id="cashier-countdown-card" class="rounded-2xl border border-[#C7D2FE] bg-[#F5F8FF] p-5 soft-shadow">
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-sm font-semibold text-ink">支付剩余时间</div>
+              <span class="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-brand">服务端校准</span>
+            </div>
+            <div id="cashier-countdown" class="mt-3 font-mono text-4xl font-bold tracking-wider text-ink">--:--</div>
+            <div id="cashier-countdown-hint" class="mt-2 text-xs leading-relaxed text-muted">请在倒计时结束前完成模拟支付。</div>
+          </div>
+          <div class="rounded-2xl border border-line bg-white p-5 text-xs leading-relaxed text-muted soft-shadow">
+            <div class="font-semibold text-ink">演示提示</div>
+            <p class="mt-2">每次点击都会创建新的支付流水并生成唯一 callback_id；支付成功后可用「重放本次回调」验证数据库幂等，不会重复扣款。</p>
+          </div>
+        </aside>
+      </div>
+
+      <div id="cashier-action-panel" class="rounded-2xl border border-line bg-white p-5 soft-shadow sm:p-6">
+        <div>
+          <h2 class="text-base font-bold text-ink">模拟支付操作</h2>
+          <p id="cashier-action-hint" class="mt-1 text-xs text-muted">选择支付方式后，点击下方按钮模拟支付结果。</p>
+        </div>
+        <div id="cashier-result" class="mt-4"></div>
+        <div class="mt-4 grid gap-3 sm:grid-cols-2">
+          <button id="cashier-pay-success-btn" type="button" class="inline-flex min-h-[48px] items-center justify-center rounded-full bg-brand px-5 py-3 text-sm font-semibold text-white token-transition hover:bg-brandHover disabled:cursor-not-allowed disabled:opacity-50">模拟支付成功</button>
+          <button id="cashier-pay-fail-btn" type="button" class="inline-flex min-h-[48px] items-center justify-center rounded-full border border-[#FECACA] bg-white px-5 py-3 text-sm font-semibold text-deal token-transition hover:bg-dealSoft disabled:cursor-not-allowed disabled:opacity-50">模拟支付失败</button>
+        </div>
+        <div class="mt-3 flex flex-wrap items-center gap-3">
+          <button id="cashier-replay-btn" type="button" class="hidden rounded-full border border-line px-4 py-2 text-xs font-semibold text-ink token-transition hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-50">重放本次回调（验证幂等）</button>
+          <span id="cashier-replay-hint" class="text-[11px] text-muted"></span>
+        </div>
+        <div id="cashier-success-actions" class="mt-4 hidden flex-wrap gap-3 border-t border-line pt-4">
+          <button id="cashier-view-orders-btn" type="button" class="inline-flex min-h-[40px] items-center justify-center rounded-full border border-brand px-5 py-2 text-sm font-semibold text-brand token-transition hover:bg-[#EEF2FF]">查看我的订单</button>
+          <button id="cashier-continue-shopping-btn" type="button" class="inline-flex min-h-[40px] items-center justify-center rounded-full bg-brand px-5 py-2 text-sm font-semibold text-white token-transition hover:bg-brandHover">继续逛商城</button>
+        </div>
+      </div>
+    </section>
+
     <section id="view-merchant" data-view-panel="merchant" class="hidden space-y-6">
       <div id="merchant-locked" class="rounded-2xl border border-line bg-surface p-8 text-center">
         <h2 class="text-lg font-bold text-ink">商家工作台</h2>
@@ -635,6 +736,18 @@
         TIMEOUT_CLOSED: "已关闭",
       };
       const CARRIER_OPTIONS = ["顺丰速运", "中通快递", "京东物流"];
+      const PAYMENT_CHANNELS = ["ALIPAY", "WECHAT", "MOCK_CARD"];
+      const PAYMENT_CHANNEL_LABELS = {
+        ALIPAY: "支付宝模拟",
+        WECHAT: "微信支付模拟",
+        MOCK_CARD: "模拟银行卡",
+      };
+      const PAYMENT_STATUS_LABELS = {
+        PENDING: "待支付",
+        SUCCESS: "支付成功",
+        FAILED: "支付失败",
+        CLOSED: "已关闭",
+      };
 
       const state = {
         token: localStorage.getItem(TOKEN_KEY) || "",
@@ -666,6 +779,17 @@
         productImageUrl: null,
         productDetail: null,
         productDetailQuantity: 1,
+        cashierOrder: null,
+        cashierOrderId: null,
+        cashierPayments: [],
+        cashierSelectedChannel: "ALIPAY",
+        cashierBusy: false,
+        cashierResult: null,
+        cashierLastCallback: null,
+        cashierCountdownTimer: null,
+        cashierDeadlineLocalMs: 0,
+        cashierExpiryPending: false,
+        cashierPaymentsRequestSeq: 0,
         chatConversations: [],
         chatMessages: [],
         activeChatConversationId: null,
@@ -880,6 +1004,9 @@
         if (view === "buyer" || view === "product-detail") {
           return true;
         }
+        if (view === "cashier") {
+          return isBuyer();
+        }
         if (view === "merchant") {
           return isMerchant();
         }
@@ -944,7 +1071,8 @@
 
       function syncMobileDetailBarVisibility() {
         const detailActive = state.view === "product-detail";
-        byId("mobile-bottom-nav").classList.toggle("hidden", detailActive);
+        const cashierActive = state.view === "cashier";
+        byId("mobile-bottom-nav").classList.toggle("hidden", detailActive || cashierActive);
         const detailBar = byId("mobile-detail-bar");
         if (!detailBar) {
           return;
@@ -1585,6 +1713,7 @@
         const url = new URL(window.location.href);
         if (productId) {
           url.searchParams.set("product_id", String(productId));
+          url.searchParams.delete("cashier_order_id");
         } else {
           url.searchParams.delete("product_id");
         }
@@ -1593,6 +1722,33 @@
 
       function replaceProductDetailUrl(productId) {
         const nextUrl = buildProductDetailUrl(productId);
+        const currentUrl = window.location.pathname + window.location.search + window.location.hash;
+        if (nextUrl !== currentUrl) {
+          window.history.replaceState({}, "", nextUrl);
+        }
+      }
+
+      function cashierOrderIdFromLocation() {
+        const value = new URLSearchParams(window.location.search).get("cashier_order_id");
+        if (!value || !/^[1-9][0-9]*$/.test(value)) {
+          return null;
+        }
+        return value;
+      }
+
+      function buildCashierUrl(orderId) {
+        const url = new URL(window.location.href);
+        if (orderId) {
+          url.searchParams.set("cashier_order_id", String(orderId));
+          url.searchParams.delete("product_id");
+        } else {
+          url.searchParams.delete("cashier_order_id");
+        }
+        return url.pathname + url.search + url.hash;
+      }
+
+      function replaceCashierUrl(orderId) {
+        const nextUrl = buildCashierUrl(orderId);
         const currentUrl = window.location.pathname + window.location.search + window.location.hash;
         if (nextUrl !== currentUrl) {
           window.history.replaceState({}, "", nextUrl);
@@ -1805,9 +1961,9 @@
         }
         const actions = createEl("div", "mt-3 flex flex-wrap gap-2");
         if (order.status === "CREATED") {
-          const pay = createEl("button", "inline-flex min-h-[36px] items-center justify-center rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white token-transition hover:bg-brandHover", "模拟支付");
+          const pay = createEl("button", "inline-flex min-h-[36px] items-center justify-center rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white token-transition hover:bg-brandHover", "去收银台付款");
           pay.type = "button";
-          pay.addEventListener("click", function () { orderAction(order.order_id, "pay"); });
+          pay.addEventListener("click", function () { loadCashierOrder(order.order_id); });
           const cancel = createEl("button", "inline-flex min-h-[36px] items-center justify-center rounded-full border border-line px-4 py-2 text-xs font-semibold text-ink token-transition hover:border-brand hover:text-brand", "取消订单");
           cancel.type = "button";
           cancel.title = "未付款订单可取消";
@@ -1843,6 +1999,581 @@
           card.appendChild(actions);
         }
         return card;
+      }
+
+      function syncCashierDeadline(order) {
+        const expiresMs = order ? Date.parse(order.expires_at) : NaN;
+        const serverMs = order ? Date.parse(order.server_time) : NaN;
+        if (!Number.isFinite(expiresMs)) {
+          state.cashierDeadlineLocalMs = 0;
+          return;
+        }
+        if (Number.isFinite(serverMs)) {
+          state.cashierDeadlineLocalMs = Date.now() + (expiresMs - serverMs);
+        } else {
+          state.cashierDeadlineLocalMs = expiresMs;
+        }
+      }
+
+      function remainingCashierSeconds() {
+        if (!state.cashierDeadlineLocalMs) {
+          return 0;
+        }
+        return Math.max(0, Math.ceil((state.cashierDeadlineLocalMs - Date.now()) / 1000));
+      }
+
+      function formatCashierCountdown(seconds) {
+        const minutes = Math.floor(seconds / 60);
+        const remain = seconds % 60;
+        return String(minutes).padStart(2, "0") + ":" + String(remain).padStart(2, "0");
+      }
+
+      function stopCashierCountdown() {
+        if (state.cashierCountdownTimer) {
+          window.clearInterval(state.cashierCountdownTimer);
+          state.cashierCountdownTimer = null;
+        }
+      }
+
+      function updateCashierCountdown() {
+        const countdown = byId("cashier-countdown");
+        const hint = byId("cashier-countdown-hint");
+        if (!countdown || !hint) {
+          return;
+        }
+        const order = state.cashierOrder;
+        if (!order) {
+          countdown.textContent = "--:--";
+          hint.textContent = "请在倒计时结束前完成模拟支付。";
+          return;
+        }
+        if (order.status === "CREATED") {
+          const seconds = remainingCashierSeconds();
+          countdown.textContent = formatCashierCountdown(seconds);
+          hint.textContent = seconds > 0
+            ? "请在倒计时结束前完成模拟支付。"
+            : "倒计时已结束，正在向服务端确认订单状态…";
+        } else if (order.status === "PAID") {
+          countdown.textContent = "已支付";
+          hint.textContent = "支付成功，订单已进入待发货状态。";
+        } else if (order.status === "TIMEOUT_CLOSED" || order.status === "CLOSED") {
+          countdown.textContent = "00:00";
+          hint.textContent = "订单已超时关闭，库存与优惠券已自动释放";
+        } else if (order.status === "CANCELLED") {
+          countdown.textContent = "00:00";
+          hint.textContent = "订单已取消，无法继续支付。";
+        } else {
+          countdown.textContent = "00:00";
+          hint.textContent = "当前订单状态：" + orderStatusLabel(order.status);
+        }
+      }
+
+      async function refreshCashierState() {
+        const orderId = state.cashierOrderId;
+        if (!orderId || !isBuyer()) {
+          return null;
+        }
+        try {
+          const encodedId = encodeURIComponent(String(orderId));
+          const results = await Promise.all([
+            api("/api/v1/orders/" + encodedId),
+            api("/api/v1/orders/" + encodedId + "/payments"),
+          ]);
+          if (state.view !== "cashier" || state.cashierOrderId !== orderId) {
+            return null;
+          }
+          state.cashierPaymentsRequestSeq += 1;
+          state.cashierOrder = results[0];
+          state.cashierPayments = results[1] || [];
+          syncCashierDeadline(results[0]);
+          return results[0];
+        } catch (error) {
+          if (state.view === "cashier" && state.cashierOrderId === orderId) {
+            showToast("订单状态刷新失败：" + error.message, "error");
+          }
+          return null;
+        }
+      }
+
+      async function refreshCashierAfterExpiry() {
+        const orderId = state.cashierOrderId;
+        if (!orderId || state.view !== "cashier") {
+          state.cashierExpiryPending = false;
+          return;
+        }
+        const order = await refreshCashierState();
+        if (state.cashierOrderId !== orderId || state.view !== "cashier") {
+          return;
+        }
+        state.cashierExpiryPending = false;
+        if (!order) {
+          state.cashierDeadlineLocalMs = Date.now() + 3000;
+          renderCashier();
+          return;
+        }
+        if (order.status === "CREATED" && remainingCashierSeconds() <= 0) {
+          state.cashierDeadlineLocalMs = Date.now() + 3000;
+        }
+        renderCashier();
+        if (order.status === "TIMEOUT_CLOSED" || order.status === "CLOSED") {
+          showToast("订单已超时关闭，库存与优惠券已自动释放", "warning");
+          await Promise.allSettled([loadOrders(), loadProducts(), loadOps()]);
+        }
+      }
+
+      function handleCashierExpiry() {
+        stopCashierCountdown();
+        const order = state.cashierOrder;
+        if (!order || order.status !== "CREATED" || state.cashierExpiryPending) {
+          return;
+        }
+        state.cashierExpiryPending = true;
+        renderCashier();
+        refreshCashierAfterExpiry();
+      }
+
+      function tickCashierCountdown() {
+        const order = state.cashierOrder;
+        if (!order || order.status !== "CREATED") {
+          stopCashierCountdown();
+          updateCashierCountdown();
+          return;
+        }
+        if (remainingCashierSeconds() <= 0) {
+          updateCashierCountdown();
+          handleCashierExpiry();
+          return;
+        }
+        updateCashierCountdown();
+      }
+
+      function startCashierCountdown() {
+        stopCashierCountdown();
+        const order = state.cashierOrder;
+        if (!order || order.status !== "CREATED") {
+          updateCashierCountdown();
+          return;
+        }
+        updateCashierCountdown();
+        if (remainingCashierSeconds() <= 0) {
+          handleCashierExpiry();
+          return;
+        }
+        state.cashierCountdownTimer = window.setInterval(tickCashierCountdown, 1000);
+      }
+
+      function syncCashierCountdownTimer() {
+        const order = state.cashierOrder;
+        if (!order || order.status !== "CREATED") {
+          stopCashierCountdown();
+          return;
+        }
+        if (!state.cashierCountdownTimer) {
+          startCashierCountdown();
+        } else {
+          updateCashierCountdown();
+        }
+      }
+
+      function renderCashierChannels(canPay) {
+        document.querySelectorAll("input[name='cashier-channel']").forEach(function (input) {
+          input.checked = input.value === state.cashierSelectedChannel;
+          input.disabled = !canPay;
+        });
+        document.querySelectorAll("[data-cashier-channel-card]").forEach(function (card) {
+          const active = card.dataset.cashierChannelCard === state.cashierSelectedChannel;
+          card.className = "flex items-start gap-3 rounded-2xl border p-4 token-transition " + (active ? "border-brand bg-[#EEF2FF]" : "border-line bg-white") + (canPay ? " cursor-pointer hover:border-brand" : " cursor-not-allowed opacity-60");
+        });
+      }
+
+      function renderCashierPayments() {
+        const list = byId("cashier-payment-list");
+        const empty = byId("cashier-payment-empty");
+        if (!list || !empty) {
+          return;
+        }
+        clearNode(list);
+        const payments = state.cashierPayments || [];
+        empty.classList.toggle("hidden", payments.length > 0);
+        const statusStyles = {
+          PENDING: "border-[#FDE68A] bg-[#FFFBEB] text-warning",
+          SUCCESS: "border-[#BBF7D0] bg-[#F0FDF4] text-success",
+          FAILED: "border-[#FECACA] bg-[#FEF2F2] text-deal",
+          CLOSED: "border-line bg-surface text-muted",
+        };
+        payments.forEach(function (payment) {
+          const row = createEl("div", "rounded-xl border border-line p-3 text-xs");
+          const top = createEl("div", "flex flex-wrap items-center justify-between gap-2");
+          const left = createEl("div", "flex flex-wrap items-center gap-2");
+          left.appendChild(createEl("span", "font-semibold text-ink", "支付 #" + payment.payment_id));
+          left.appendChild(createEl("span", "rounded-full bg-surface px-2.5 py-1 text-[11px] font-medium text-muted", PAYMENT_CHANNEL_LABELS[payment.channel] || payment.channel));
+          left.appendChild(createEl(
+            "span",
+            "rounded-full border px-2.5 py-1 text-[11px] font-semibold " + (statusStyles[payment.status] || "border-line bg-surface text-muted"),
+            PAYMENT_STATUS_LABELS[payment.status] || payment.status
+          ));
+          top.appendChild(left);
+          top.appendChild(createEl("span", "font-semibold text-ink", money(payment.amount)));
+          row.appendChild(top);
+          const meta = createEl("div", "mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-muted");
+          meta.appendChild(createEl("span", "", "创建时间 " + formatOrderTime(payment.created_at)));
+          if (payment.callback_id) {
+            meta.appendChild(createEl("span", "break-all", "回调 ID " + payment.callback_id));
+          }
+          if (payment.paid_at) {
+            meta.appendChild(createEl("span", "", "支付时间 " + formatOrderTime(payment.paid_at)));
+          }
+          row.appendChild(meta);
+          if (payment.failure_reason) {
+            row.appendChild(createEl("div", "mt-1.5 break-words text-deal", "失败原因：" + payment.failure_reason));
+          }
+          list.appendChild(row);
+        });
+      }
+
+      function renderCashierResult() {
+        const container = byId("cashier-result");
+        if (!container) {
+          return;
+        }
+        clearNode(container);
+        const order = state.cashierOrder;
+        let result = state.cashierResult;
+        if (!result && order && order.status === "PAID") {
+          result = {
+            type: "success",
+            title: "支付成功 · 待发货",
+            message: "订单已完成支付，等待商家发货。",
+          };
+        } else if (!result && order && (order.status === "TIMEOUT_CLOSED" || order.status === "CLOSED")) {
+          result = {
+            type: "closed",
+            title: "订单已超时关闭",
+            message: "订单已超时关闭，库存与优惠券已自动释放。",
+          };
+        } else if (!result && order && order.status === "CANCELLED") {
+          result = {
+            type: "info",
+            title: "订单已取消",
+            message: "订单已取消，无法继续支付。",
+          };
+        }
+        if (!result) {
+          return;
+        }
+        const styles = {
+          pending: "border-[#C7D2FE] bg-[#EEF2FF] text-brand",
+          success: "border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]",
+          failure: "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]",
+          replay: "border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]",
+          closed: "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]",
+          error: "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]",
+          info: "border-line bg-surface text-ink",
+        };
+        const card = createEl("div", "rounded-xl border p-4 text-sm " + (styles[result.type] || styles.info));
+        card.appendChild(createEl("div", "font-semibold", result.title));
+        card.appendChild(createEl("div", "mt-1 whitespace-pre-wrap break-words", result.message));
+        container.appendChild(card);
+      }
+
+      function renderCashier() {
+        const order = state.cashierOrder;
+        if (!order) {
+          return;
+        }
+        const canPay = order.status === "CREATED" && !state.cashierBusy && !state.cashierExpiryPending;
+        byId("cashier-order-id").textContent = "#" + order.order_id;
+        const statusBox = byId("cashier-header-status");
+        clearNode(statusBox);
+        statusBox.appendChild(statusBadge(order.status));
+        byId("cashier-payable-amount").textContent = money(order.payable_amount);
+        byId("cashier-order-brief").textContent = "店铺 #" + order.shop_number + " · 下单时间 " + formatOrderTime(order.created_at);
+        const breakdown = byId("cashier-amount-breakdown");
+        clearNode(breakdown);
+        breakdown.appendChild(createEl("span", "rounded-full bg-surface px-2.5 py-1 text-muted", "原价 " + money(order.original_amount)));
+        breakdown.appendChild(createEl("span", "rounded-full bg-surface px-2.5 py-1 text-muted", "优惠 -" + money(order.discount_amount)));
+        if (order.coupon_id) {
+          breakdown.appendChild(createEl("span", "rounded-full bg-[#EEF2FF] px-2.5 py-1 font-medium text-brand", "优惠券 #" + order.coupon_id));
+        }
+        if (order.coupon_degraded) {
+          breakdown.appendChild(createEl("span", "rounded-full bg-[#FFFBEB] px-2.5 py-1 font-medium text-warning", "优惠已降级原价"));
+        }
+        const itemsBox = byId("cashier-items");
+        clearNode(itemsBox);
+        if ((order.items || []).length) {
+          itemsBox.appendChild(buildOrderItems(order));
+        } else {
+          itemsBox.appendChild(createEl("div", "rounded-xl border border-dashed border-line p-5 text-center text-xs text-muted", "暂无商品快照。"));
+        }
+        renderCashierChannels(canPay);
+        renderCashierResult();
+        byId("cashier-pay-success-btn").disabled = !canPay;
+        byId("cashier-pay-fail-btn").disabled = !canPay;
+        let hint = "选择支付方式后，点击下方按钮模拟支付结果。";
+        if (state.cashierBusy) {
+          hint = "正在处理模拟支付，请稍候…";
+        } else if (order.status === "PAID") {
+          hint = "支付已完成，可查看订单或继续购物。";
+        } else if (order.status === "TIMEOUT_CLOSED" || order.status === "CLOSED") {
+          hint = "订单已超时关闭，库存与优惠券已自动释放。";
+        } else if (order.status !== "CREATED") {
+          hint = "当前订单状态：" + orderStatusLabel(order.status) + "，不可继续支付。";
+        }
+        byId("cashier-action-hint").textContent = hint;
+        const replayButton = byId("cashier-replay-btn");
+        const lastCallback = state.cashierLastCallback;
+        replayButton.classList.toggle("hidden", !lastCallback);
+        replayButton.disabled = state.cashierBusy || !lastCallback;
+        byId("cashier-replay-hint").textContent = lastCallback ? "重放 callback_id：" + lastCallback.callback_id : "";
+        const successActions = byId("cashier-success-actions");
+        const paid = order.status === "PAID";
+        successActions.classList.toggle("hidden", !paid);
+        successActions.classList.toggle("flex", paid);
+        renderCashierPayments();
+        updateCashierCountdown();
+        syncCashierCountdownTimer();
+      }
+
+      async function loadCashierPayments() {
+        const orderId = state.cashierOrderId;
+        if (!orderId || !isBuyer()) {
+          return;
+        }
+        state.cashierPaymentsRequestSeq += 1;
+        const requestSeq = state.cashierPaymentsRequestSeq;
+        try {
+          const payments = await api("/api/v1/orders/" + encodeURIComponent(String(orderId)) + "/payments");
+          if (state.view !== "cashier" || state.cashierOrderId !== orderId || requestSeq !== state.cashierPaymentsRequestSeq) {
+            return;
+          }
+          state.cashierPayments = payments || [];
+          renderCashierPayments();
+        } catch (error) {
+          if (state.view === "cashier" && state.cashierOrderId === orderId) {
+            showToast("支付记录加载失败：" + error.message, "error");
+          }
+        }
+      }
+
+      function openCashier(order, options) {
+        const opts = options || {};
+        if (!order) {
+          return;
+        }
+        stopCashierCountdown();
+        const nextId = String(order.order_id);
+        if (state.cashierOrderId !== nextId) {
+          state.cashierSelectedChannel = "ALIPAY";
+        }
+        state.cashierOrder = order;
+        state.cashierOrderId = nextId;
+        state.cashierPayments = Array.isArray(opts.payments) ? opts.payments : [];
+        state.cashierBusy = false;
+        state.cashierResult = null;
+        state.cashierLastCallback = null;
+        state.cashierExpiryPending = false;
+        state.cashierPaymentsRequestSeq += 1;
+        syncCashierDeadline(order);
+        switchView("cashier");
+        if (opts.pushHistory !== false) {
+          window.history.pushState({ cashierOrderId: nextId }, "", buildCashierUrl(nextId));
+        }
+        renderCashier();
+        window.scrollTo(0, 0);
+        if (!opts.payments) {
+          loadCashierPayments();
+        }
+      }
+
+      async function loadCashierOrder(orderId, options) {
+        const opts = options || {};
+        if (!isBuyer()) {
+          if (!state.token) {
+            openAuthModal("login");
+            showToast("请先登录买家账号进入收银台", "warning");
+          } else {
+            showToast("请使用买家账号进入收银台", "warning");
+          }
+          return null;
+        }
+        try {
+          const encodedId = encodeURIComponent(String(orderId));
+          const results = await Promise.all([
+            api("/api/v1/orders/" + encodedId),
+            api("/api/v1/orders/" + encodedId + "/payments"),
+          ]);
+          openCashier(results[0], {
+            payments: results[1] || [],
+            pushHistory: opts.pushHistory !== false,
+          });
+          return results[0];
+        } catch (error) {
+          showToast("收银台加载失败：" + error.message, error.status === 404 ? "warning" : "error");
+          if (cashierOrderIdFromLocation() === String(orderId)) {
+            replaceCashierUrl(null);
+          }
+          if (state.view === "cashier") {
+            switchView("buyer");
+          }
+          return null;
+        }
+      }
+
+      function makeCallbackId() {
+        const raw = window.crypto && window.crypto.randomUUID
+          ? window.crypto.randomUUID()
+          : Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+        return ("cb-" + raw).slice(0, 64);
+      }
+
+      async function simulateCashierPayment(outcome) {
+        const currentOrder = state.cashierOrder;
+        if (!currentOrder || state.cashierBusy || currentOrder.status !== "CREATED") {
+          return;
+        }
+        const orderId = String(currentOrder.order_id);
+        if (state.cashierOrderId !== orderId) {
+          return;
+        }
+        const channel = state.cashierSelectedChannel;
+        const failureReason = outcome === "FAILED" ? "模拟支付失败：发卡行拒绝交易（演示）" : null;
+        state.cashierBusy = true;
+        state.cashierResult = {
+          type: "pending",
+          title: outcome === "SUCCESS" ? "正在模拟支付成功…" : "正在模拟支付失败…",
+          message: "正在创建支付流水并提交回调，请稍候。",
+        };
+        renderCashier();
+        try {
+          const payment = await api("/api/v1/payments", {
+            method: "POST",
+            body: { order_id: orderId, channel: channel },
+          });
+          if (state.cashierOrderId !== orderId || state.view !== "cashier") {
+            return;
+          }
+          const callbackReq = {
+            callback_id: makeCallbackId(),
+            outcome: outcome,
+            failure_reason: failureReason,
+          };
+          let callback;
+          try {
+            callback = await api("/api/v1/payments/" + encodeURIComponent(String(payment.payment_id)) + "/callback", {
+              method: "POST",
+              body: callbackReq,
+            });
+          } catch (error) {
+            if (state.cashierOrderId === orderId) {
+              state.cashierLastCallback = {
+                payment_id: String(payment.payment_id),
+                callback_id: callbackReq.callback_id,
+                outcome: callbackReq.outcome,
+                failure_reason: callbackReq.failure_reason,
+              };
+            }
+            throw error;
+          }
+          if (state.cashierOrderId !== orderId || state.view !== "cashier") {
+            return;
+          }
+          state.cashierLastCallback = {
+            payment_id: String(payment.payment_id),
+            callback_id: callbackReq.callback_id,
+            outcome: callbackReq.outcome,
+            failure_reason: callbackReq.failure_reason,
+          };
+          state.cashierOrder = callback.order;
+          syncCashierDeadline(callback.order);
+          if (callback.payment.status === "SUCCESS") {
+            state.cashierResult = {
+              type: "success",
+              title: "支付成功 · 待发货",
+              message: "支付流水 #" + callback.payment.payment_id + " 已成功，订单已进入待发货状态。",
+            };
+          } else {
+            const reason = callback.payment.failure_reason || failureReason || "模拟支付失败";
+            state.cashierResult = {
+              type: "failure",
+              title: "模拟支付失败 · 订单仍待付款",
+              message: "失败原因：" + reason + "。可切换支付方式后重新发起模拟支付。",
+            };
+          }
+          await Promise.allSettled([loadCashierPayments(), loadOrders(), loadProducts(), loadOps()]);
+        } catch (error) {
+          if (state.cashierOrderId === orderId) {
+            const refreshed = await refreshCashierState();
+            if (refreshed && (refreshed.status === "TIMEOUT_CLOSED" || refreshed.status === "CLOSED")) {
+              state.cashierResult = {
+                type: "closed",
+                title: "订单已超时关闭",
+                message: "订单已超时关闭，库存与优惠券已自动释放。",
+              };
+            } else {
+              state.cashierResult = {
+                type: "error",
+                title: "模拟支付未完成",
+                message: error.message,
+              };
+            }
+          }
+        } finally {
+          if (state.cashierOrderId === orderId) {
+            state.cashierBusy = false;
+            renderCashier();
+          }
+        }
+      }
+
+      async function replayCashierCallback() {
+        const last = state.cashierLastCallback;
+        if (!last || state.cashierBusy) {
+          return;
+        }
+        const orderId = state.cashierOrderId;
+        state.cashierBusy = true;
+        state.cashierResult = {
+          type: "pending",
+          title: "正在重放本次回调…",
+          message: "使用同一个 callback_id 验证数据库幂等。",
+        };
+        renderCashier();
+        try {
+          const response = await api("/api/v1/payments/" + encodeURIComponent(last.payment_id) + "/callback", {
+            method: "POST",
+            body: {
+              callback_id: last.callback_id,
+              outcome: last.outcome,
+              failure_reason: last.failure_reason,
+            },
+          });
+          if (state.cashierOrderId !== orderId || state.view !== "cashier") {
+            return;
+          }
+          state.cashierOrder = response.order;
+          syncCashierDeadline(response.order);
+          const idem = Boolean(response.idempotent_replay);
+          state.cashierResult = {
+            type: idem ? "replay" : "info",
+            title: idem ? "幂等重放成功" : "回调已处理",
+            message: "idempotent_replay=" + String(idem) + "；当前支付结果：" + (PAYMENT_STATUS_LABELS[response.payment.status] || response.payment.status) + (idem ? "。同一 callback_id 未重复扣款，也未重复写入优惠券 Outbox。" : "。本次回调为首次处理。"),
+          };
+          await Promise.allSettled([loadCashierPayments(), loadOrders(), loadProducts(), loadOps()]);
+        } catch (error) {
+          if (state.cashierOrderId === orderId) {
+            await refreshCashierState();
+            state.cashierResult = {
+              type: "error",
+              title: "回调重放失败",
+              message: error.message,
+            };
+          }
+        } finally {
+          if (state.cashierOrderId === orderId) {
+            state.cashierBusy = false;
+            renderCashier();
+          }
+        }
       }
 
       function renderMerchantOrderFilters() {
@@ -3316,6 +4047,7 @@
           delete state.idempotencyKeys[shopNumber];
           await Promise.allSettled([loadCart(), loadOrders(), loadProducts(), loadOps()]);
           closeCart();
+          openCashier(order);
         } catch (error) {
           showToast("下单失败：" + error.message, error.status === 503 ? "warning" : "error");
         } finally {
@@ -3468,12 +4200,14 @@
       function switchView(view) {
         const target = canAccessView(view) ? view : "buyer";
         const leavingProductDetail = state.view === "product-detail" && target !== "product-detail";
+        const leavingCashier = state.view === "cashier" && target !== "cashier";
         state.view = target;
         document.querySelectorAll("[data-view-panel]").forEach(function (panel) {
           panel.classList.toggle("hidden", panel.dataset.viewPanel !== target);
         });
         document.querySelectorAll(".view-tab").forEach(function (button) {
-          const active = button.dataset.view === (target === "product-detail" ? "buyer" : target);
+          const activeTarget = target === "product-detail" || target === "cashier" ? "buyer" : target;
+          const active = button.dataset.view === activeTarget;
           button.className = "view-tab token-transition rounded-full px-3 py-1.5 text-xs font-medium " + (active ? "bg-brand text-white" : "text-ink hover:text-brand");
         });
         byId("search-form").classList.toggle("md:flex", target === "buyer");
@@ -3482,6 +4216,18 @@
           state.productDetail = null;
           state.productDetailQuantity = 1;
           replaceProductDetailUrl(null);
+        }
+        if (leavingCashier) {
+          stopCashierCountdown();
+          state.cashierOrder = null;
+          state.cashierOrderId = null;
+          state.cashierPayments = [];
+          state.cashierBusy = false;
+          state.cashierResult = null;
+          state.cashierLastCallback = null;
+          state.cashierExpiryPending = false;
+          state.cashierPaymentsRequestSeq += 1;
+          replaceCashierUrl(null);
         }
         if (target === "ops") {
           loadOps();
@@ -3619,12 +4365,17 @@
           sendChatMessage({ msg_type: "TEXT", content: content });
         });
         window.addEventListener("popstate", function () {
+          const cashierOrderId = cashierOrderIdFromLocation();
+          if (cashierOrderId) {
+            loadCashierOrder(cashierOrderId, { pushHistory: false });
+            return;
+          }
           const productId = productIdFromLocation();
           if (productId) {
             loadProductDetail(productId);
             return;
           }
-          if (state.view === "product-detail") {
+          if (state.view === "product-detail" || state.view === "cashier") {
             switchView("buyer");
           }
         });
@@ -3714,6 +4465,30 @@
         });
         byId("address-form").addEventListener("submit", submitAddressForm);
         byId("orders-refresh-btn").addEventListener("click", function () { loadOrders(); });
+        byId("cashier-back-btn").addEventListener("click", function () { switchView("buyer"); });
+        document.querySelectorAll("input[name='cashier-channel']").forEach(function (input) {
+          input.addEventListener("change", function () {
+            if (!input.checked) {
+              return;
+            }
+            state.cashierSelectedChannel = input.value;
+            renderCashier();
+          });
+        });
+        byId("cashier-pay-success-btn").addEventListener("click", function () { simulateCashierPayment("SUCCESS"); });
+        byId("cashier-pay-fail-btn").addEventListener("click", function () { simulateCashierPayment("FAILED"); });
+        byId("cashier-replay-btn").addEventListener("click", function () { replayCashierCallback(); });
+        byId("cashier-view-orders-btn").addEventListener("click", function () {
+          switchView("buyer");
+          const ordersSection = byId("orders-section");
+          if (ordersSection) {
+            ordersSection.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
+        });
+        byId("cashier-continue-shopping-btn").addEventListener("click", function () {
+          switchView("buyer");
+          window.scrollTo(0, 0);
+        });
         byId("merchant-orders-refresh").addEventListener("click", function () { loadMerchantOrders(); });
         document.querySelectorAll("[data-merchant-order-status]").forEach(function (button) {
           button.addEventListener("click", function () {
@@ -3784,8 +4559,11 @@
         startChatSocket();
         switchView(defaultView());
         refreshAll();
+        const initialCashierOrderId = cashierOrderIdFromLocation();
         const initialProductId = productIdFromLocation();
-        if (initialProductId) {
+        if (initialCashierOrderId) {
+          loadCashierOrder(initialCashierOrderId, { pushHistory: false });
+        } else if (initialProductId) {
           loadProductDetail(initialProductId);
         }
         if (!state.token && !state.guest) {

@@ -42,6 +42,10 @@ from app.schemas import (
     OrderResponse,
     OrderShipRequest,
     OutboxEventResponse,
+    PaymentCallbackRequest,
+    PaymentCallbackResponse,
+    PaymentCreateRequest,
+    PaymentRecordResponse,
     ProductCreateRequest,
     ProductImageUploadResponse,
     ProductResponse,
@@ -366,6 +370,40 @@ async def list_orders(
     )
 
 
+@router.post("/payments", response_model=PaymentRecordResponse, status_code=201)
+async def create_payment(
+    req: PaymentCreateRequest,
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> PaymentRecordResponse:
+    try:
+        return await request.app.state.order_service.create_payment(
+            session, user_id=user.user_id, req=req
+        )
+    except OrderConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/payments/{payment_id}/callback", response_model=PaymentCallbackResponse)
+async def payment_callback(
+    payment_id: PositivePathId,
+    req: PaymentCallbackRequest,
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> PaymentCallbackResponse:
+    try:
+        return await request.app.state.order_service.handle_payment_callback(
+            session,
+            user_id=user.user_id,
+            payment_id=int(payment_id),
+            req=req,
+        )
+    except OrderConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
 @router.get("/orders/{order_id}", response_model=OrderResponse)
 async def get_order(
     order_id: PositivePathId,
@@ -375,6 +413,21 @@ async def get_order(
 ) -> OrderResponse:
     try:
         return await request.app.state.order_service.get_order(
+            session, user_id=user.user_id, order_id=int(order_id)
+        )
+    except OrderConflictError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/orders/{order_id}/payments", response_model=list[PaymentRecordResponse])
+async def list_order_payments(
+    order_id: PositivePathId,
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> list[PaymentRecordResponse]:
+    try:
+        return await request.app.state.order_service.list_order_payments(
             session, user_id=user.user_id, order_id=int(order_id)
         )
     except OrderConflictError as exc:
