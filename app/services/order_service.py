@@ -497,7 +497,10 @@ class OrderService:
         """Return recent orders for one shop, optionally filtered by exact status."""
         stmt = select(Order).where(Order.shop_number == merchant_shop_number)
         if status is not None:
-            stmt = stmt.where(Order.status == status)
+            if status in ("CLOSED", "TIMEOUT_CLOSED"):
+                stmt = stmt.where(Order.status.in_(("CLOSED", "TIMEOUT_CLOSED")))
+            else:
+                stmt = stmt.where(Order.status == status)
         orders = (await session.scalars(stmt.order_by(Order.id.desc()).limit(limit))).all()
         if not orders:
             return []
