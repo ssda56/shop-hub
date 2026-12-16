@@ -5,9 +5,11 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import AuthError, TokenPayload, UserRole, decode_access_token
+from app.models import User
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -18,17 +20,24 @@ async def get_db_session(request: Request) -> AsyncIterator[AsyncSession]:
         yield session
 
 
-def get_current_user(
+async def get_current_user(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> TokenPayload:
-    """Validate Bearer JWT token and return typed user claims."""
+    """Validate a Bearer JWT and reject deleted users or stale token versions."""
     if credentials is None or not credentials.credentials:
         raise HTTPException(status_code=401, detail="missing bearer token")
     try:
-        return decode_access_token(credentials.credentials, settings=request.app.state.settings)
+        payload = decode_access_token(credentials.credentials, settings=request.app.state.settings)
     except AuthError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
+    row = (
+        await session.execute(select(User.id, User.token_version).where(User.id == payload.user_id))
+    ).one_or_none()
+    if row is None or int(row[1]) != payload.token_version:
+        raise HTTPException(status_code=401, detail="token is no longer valid")
+    return payload
 
 
 def require_merchant(

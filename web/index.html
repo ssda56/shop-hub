@@ -113,7 +113,10 @@
             <button type="button" data-view="buyer" class="view-tab token-transition rounded-full px-3 py-1.5 text-xs font-medium">查看商城</button>
           </nav>
         </div>
-        <span id="auth-status" class="hidden inline-block max-w-[140px] truncate rounded-full bg-[#EEF2FF] px-3 py-1 text-xs font-medium text-brand md:max-w-none"></span>
+        <button id="auth-status" type="button" class="hidden max-w-[168px] items-center gap-2 rounded-full bg-[#EEF2FF] px-2.5 py-1 text-xs font-medium text-brand token-transition hover:bg-[#E0E7FF]">
+          <span id="auth-status-avatar" class="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand text-[10px] font-bold text-white"></span>
+          <span id="auth-status-name" class="min-w-0 max-w-[110px] truncate"></span>
+        </button>
         <button id="logout-btn" type="button" class="hidden max-w-[140px] truncate token-transition rounded-full border border-line px-3 py-1.5 text-xs font-medium text-muted hover:border-deal hover:text-deal">退出登录</button>
       </div>
     </div>
@@ -199,14 +202,205 @@
         <p id="catalog-load-more-hint" class="hidden text-xs text-muted">已加载全部商品</p>
       </div>
 
-      <section id="orders-section" class="hidden space-y-4">
-        <div class="flex items-center justify-between">
-          <h2 class="text-xl font-bold text-ink">我的订单</h2>
-          <button id="orders-refresh-btn" type="button" class="token-transition rounded-full border border-line px-4 py-1.5 text-xs font-medium text-ink hover:border-brand hover:text-brand">刷新订单</button>
+    </section>
+
+    <section id="view-profile" data-view-panel="profile" class="hidden min-w-0 space-y-5">
+      <div id="profile-login-required" class="hidden rounded-3xl border border-line bg-surface p-8 text-center">
+        <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-white text-3xl soft-shadow" aria-hidden="true">👤</div>
+        <h2 class="mt-4 text-xl font-bold text-ink">登录后查看个人中心</h2>
+        <p class="mt-2 text-sm text-muted">请登录或注册账号，管理订单、优惠券、收藏、足迹与收货地址。</p>
+        <button id="profile-login-btn" type="button" class="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-full bg-brand px-6 py-2.5 text-sm font-semibold text-white token-transition hover:bg-brandHover">登录 / 注册</button>
+      </div>
+      <div id="profile-content" class="hidden min-w-0 space-y-5">
+        <section class="relative overflow-hidden rounded-3xl border border-line bg-white p-4 soft-shadow sm:p-6">
+          <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-[#EEF2FF]"></div>
+          <div class="relative flex flex-wrap items-center gap-4">
+            <div id="profile-avatar" class="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand text-2xl font-bold text-white"></div>
+            <div class="min-w-0 flex-1">
+              <div class="flex min-w-0 flex-wrap items-center gap-2">
+                <h1 id="profile-display-name" class="max-w-full truncate text-xl font-bold text-ink sm:text-2xl">—</h1>
+                <span id="profile-role-badge" class="rounded-full bg-[#EEF2FF] px-2.5 py-1 text-[11px] font-semibold text-brand">买家</span>
+              </div>
+              <p id="profile-username" class="mt-1 break-all text-xs text-muted">@—</p>
+            </div>
+          </div>
+          <div class="relative mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <div class="rounded-2xl bg-surface p-3">
+              <div class="text-[11px] text-muted">订单数</div>
+              <div id="profile-stat-orders" class="mt-1 text-xl font-bold text-ink">0</div>
+            </div>
+            <div class="rounded-2xl bg-surface p-3">
+              <div class="text-[11px] text-muted">可用券数</div>
+              <div id="profile-stat-coupons" class="mt-1 text-xl font-bold text-ink">0</div>
+            </div>
+            <div class="rounded-2xl bg-surface p-3">
+              <div class="text-[11px] text-muted">收藏数</div>
+              <div id="profile-stat-favorites" class="mt-1 text-xl font-bold text-ink">0</div>
+            </div>
+            <div class="rounded-2xl bg-surface p-3">
+              <div class="text-[11px] text-muted">足迹数</div>
+              <div id="profile-stat-history" class="mt-1 text-xl font-bold text-ink">0</div>
+            </div>
+          </div>
+        </section>
+
+        <div id="profile-tabs" class="scrollbar-thin flex max-w-full gap-2 overflow-x-auto pb-1" role="tablist" aria-label="个人中心导航">
+          <button type="button" role="tab" data-profile-tab="orders" aria-selected="true" class="profile-tab shrink-0 rounded-full border px-4 py-2 text-xs font-semibold token-transition border-brand bg-brand text-white">我的订单</button>
+          <button type="button" role="tab" data-profile-tab="coupons" aria-selected="false" class="profile-tab shrink-0 rounded-full border px-4 py-2 text-xs font-semibold token-transition border-line bg-white text-ink hover:border-brand hover:text-brand">优惠券包</button>
+          <button type="button" role="tab" data-profile-tab="favorites" aria-selected="false" class="profile-tab shrink-0 rounded-full border px-4 py-2 text-xs font-semibold token-transition border-line bg-white text-ink hover:border-brand hover:text-brand">收藏夹</button>
+          <button type="button" role="tab" data-profile-tab="history" aria-selected="false" class="profile-tab shrink-0 rounded-full border px-4 py-2 text-xs font-semibold token-transition border-line bg-white text-ink hover:border-brand hover:text-brand">浏览足迹</button>
+          <button type="button" role="tab" data-profile-tab="addresses" aria-selected="false" class="profile-tab shrink-0 rounded-full border px-4 py-2 text-xs font-semibold token-transition border-line bg-white text-ink hover:border-brand hover:text-brand">收货地址</button>
+          <button type="button" role="tab" data-profile-tab="account" aria-selected="false" class="profile-tab shrink-0 rounded-full border px-4 py-2 text-xs font-semibold token-transition border-line bg-white text-ink hover:border-brand hover:text-brand">账号设置</button>
         </div>
-        <div id="order-list" class="space-y-4"></div>
-        <div id="order-empty" class="rounded-2xl border border-dashed border-line p-8 text-center text-sm text-muted">登录买家账号后查看订单。</div>
-      </section>
+
+        <section id="profile-panel-orders" data-profile-panel="orders" class="min-w-0 space-y-4">
+          <div id="orders-section" class="space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-xl font-bold text-ink">我的订单</h2>
+              <button id="orders-refresh-btn" type="button" class="token-transition rounded-full border border-line bg-white px-4 py-1.5 text-xs font-medium text-ink hover:border-brand hover:text-brand">刷新订单</button>
+            </div>
+            <div id="order-list" class="space-y-4"></div>
+            <div id="order-empty" class="rounded-2xl border border-dashed border-line p-8 text-center text-sm text-muted">登录买家账号后查看订单。</div>
+          </div>
+        </section>
+
+        <section id="profile-panel-coupons" data-profile-panel="coupons" class="hidden min-w-0 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl font-bold text-ink">优惠券包</h2>
+              <p class="mt-0.5 text-xs text-muted">面额、门槛与有效期以 coupon-hub 实时数据为准</p>
+            </div>
+            <a id="profile-coupon-center-btn" href="#" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[38px] items-center justify-center rounded-full bg-deal px-4 py-1.5 text-xs font-semibold text-white token-transition hover:bg-[#CC2A30]">去优惠券中心领券</a>
+          </div>
+          <div id="profile-coupon-filters" class="scrollbar-thin flex max-w-full gap-2 overflow-x-auto pb-1" role="group" aria-label="优惠券状态筛选">
+            <button type="button" data-profile-coupon-status="ALL" aria-pressed="true" class="shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium token-transition border-brand bg-brand text-white"><span>全部</span><span data-profile-coupon-count="ALL" class="ml-1 opacity-80">0</span></button>
+            <button type="button" data-profile-coupon-status="UNUSED" aria-pressed="false" class="shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium token-transition border-line bg-white text-ink hover:border-brand hover:text-brand"><span>未使用</span><span data-profile-coupon-count="UNUSED" class="ml-1 opacity-70">0</span></button>
+            <button type="button" data-profile-coupon-status="LOCKED" aria-pressed="false" class="shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium token-transition border-line bg-white text-ink hover:border-brand hover:text-brand"><span>使用中(锁定)</span><span data-profile-coupon-count="LOCKED" class="ml-1 opacity-70">0</span></button>
+            <button type="button" data-profile-coupon-status="USED" aria-pressed="false" class="shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium token-transition border-line bg-white text-ink hover:border-brand hover:text-brand"><span>已使用</span><span data-profile-coupon-count="USED" class="ml-1 opacity-70">0</span></button>
+            <button type="button" data-profile-coupon-status="EXPIRED" aria-pressed="false" class="shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium token-transition border-line bg-white text-ink hover:border-brand hover:text-brand"><span>已过期</span><span data-profile-coupon-count="EXPIRED" class="ml-1 opacity-70">0</span></button>
+          </div>
+          <div id="profile-coupon-degraded" class="hidden flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] p-4 text-sm text-warning">
+            <span id="profile-coupon-error" class="min-w-0 flex-1 break-words"></span>
+            <button id="profile-coupon-retry-btn" type="button" class="shrink-0 rounded-full border border-[#FDE68A] bg-white px-4 py-1.5 text-xs font-semibold text-warning token-transition hover:border-warning">重试</button>
+          </div>
+          <div id="profile-coupon-list" class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2"></div>
+          <div id="profile-coupon-empty" class="hidden rounded-2xl border border-dashed border-line p-8 text-center text-sm text-muted">暂无符合条件的优惠券。</div>
+        </section>
+
+        <section id="profile-panel-favorites" data-profile-panel="favorites" class="hidden min-w-0 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-xl font-bold text-ink">收藏夹</h2>
+              <p class="mt-0.5 text-xs text-muted">已下架商品会保留并标记，方便提示或移除</p>
+            </div>
+            <button id="profile-favorites-refresh-btn" type="button" class="rounded-full border border-line bg-white px-4 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand">刷新收藏</button>
+          </div>
+          <div id="profile-favorites-list" class="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2"></div>
+          <div id="profile-favorites-empty" class="rounded-2xl border border-dashed border-line p-8 text-center text-sm text-muted">还没有收藏商品，去商城点亮喜欢的心形按钮吧。</div>
+        </section>
+
+        <section id="profile-panel-history" data-profile-panel="history" class="hidden min-w-0 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-xl font-bold text-ink">浏览足迹</h2>
+              <p class="mt-0.5 text-xs text-muted">仅保留最近 50 条足迹</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="profile-history-refresh-btn" type="button" class="rounded-full border border-line bg-white px-4 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand">刷新足迹</button>
+              <button id="profile-history-clear-btn" type="button" class="rounded-full border border-[#FECACA] bg-white px-4 py-1.5 text-xs font-medium text-deal token-transition hover:bg-dealSoft">清空足迹</button>
+            </div>
+          </div>
+          <div id="profile-history-list" class="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2"></div>
+          <div id="profile-history-empty" class="rounded-2xl border border-dashed border-line p-8 text-center text-sm text-muted">暂无浏览足迹，打开商品详情后会自动记录。</div>
+        </section>
+
+        <section id="profile-panel-addresses" data-profile-panel="addresses" class="hidden min-w-0 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-xl font-bold text-ink">收货地址</h2>
+              <p class="mt-0.5 text-xs text-muted">支持新增、编辑、设为默认与删除地址</p>
+            </div>
+            <button id="profile-address-add-btn" type="button" class="rounded-full bg-brand px-4 py-1.5 text-xs font-semibold text-white token-transition hover:bg-brandHover">＋ 新增地址</button>
+          </div>
+          <form id="profile-address-form" class="hidden space-y-3 rounded-2xl border border-line bg-white p-4 soft-shadow">
+            <input id="profile-address-id" type="hidden" class="text-base sm:text-sm" />
+            <div class="flex items-center justify-between gap-2">
+              <h3 id="profile-address-form-title" class="text-sm font-bold text-ink">新增收货地址</h3>
+              <button id="profile-address-cancel" type="button" class="text-xs font-medium text-muted underline">取消</button>
+            </div>
+            <div class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+              <label class="block min-w-0 text-xs font-medium text-muted">收货人
+                <input id="profile-address-receiver" required maxlength="64" class="mt-1 w-full min-w-0 rounded-lg border border-line px-3 py-2 text-base text-ink outline-none focus:border-brand sm:text-sm" />
+              </label>
+              <label class="block min-w-0 text-xs font-medium text-muted">手机号
+                <input id="profile-address-phone" required minlength="5" maxlength="32" class="mt-1 w-full min-w-0 rounded-lg border border-line px-3 py-2 text-base text-ink outline-none focus:border-brand sm:text-sm" />
+              </label>
+              <label class="block min-w-0 text-xs font-medium text-muted">省份
+                <input id="profile-address-province" required maxlength="64" class="mt-1 w-full min-w-0 rounded-lg border border-line px-3 py-2 text-base text-ink outline-none focus:border-brand sm:text-sm" />
+              </label>
+              <label class="block min-w-0 text-xs font-medium text-muted">城市
+                <input id="profile-address-city" required maxlength="64" class="mt-1 w-full min-w-0 rounded-lg border border-line px-3 py-2 text-base text-ink outline-none focus:border-brand sm:text-sm" />
+              </label>
+              <label class="block min-w-0 text-xs font-medium text-muted sm:col-span-2">详细地址
+                <input id="profile-address-detail" required maxlength="255" class="mt-1 w-full min-w-0 rounded-lg border border-line px-3 py-2 text-base text-ink outline-none focus:border-brand sm:text-sm" />
+              </label>
+            </div>
+            <label class="flex items-center gap-2 text-xs font-medium text-muted">
+              <input id="profile-address-default" type="checkbox" class="h-4 w-4 rounded border-line text-base sm:text-sm" />
+              <span>设为默认地址</span>
+            </label>
+            <button id="profile-address-submit" type="submit" class="inline-flex min-h-[40px] items-center justify-center rounded-full bg-brand px-5 py-2 text-xs font-semibold text-white token-transition hover:bg-brandHover">保存地址</button>
+          </form>
+          <div id="profile-address-list" class="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2"></div>
+          <div id="profile-address-empty" class="rounded-2xl border border-dashed border-line p-8 text-center text-sm text-muted">还没有收货地址，点击「新增地址」添加。</div>
+        </section>
+
+        <section id="profile-panel-account" data-profile-panel="account" class="hidden min-w-0 space-y-4">
+          <div class="grid min-w-0 gap-4 lg:grid-cols-2">
+            <section class="min-w-0 rounded-2xl border border-line bg-white p-5 soft-shadow">
+              <h2 class="text-lg font-bold text-ink">头像设置</h2>
+              <p class="mt-1 text-xs text-muted">支持 PNG / JPG / WebP，选择图片后立即上传并生效。</p>
+              <div class="mt-4 flex flex-wrap items-center gap-4">
+                <div id="profile-account-avatar-preview" class="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand text-2xl font-bold text-white"></div>
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <label class="inline-flex min-h-[38px] cursor-pointer items-center justify-center rounded-full border border-line bg-white px-4 py-1.5 text-xs font-semibold text-ink token-transition hover:border-brand hover:text-brand">
+                      选择头像图片
+                      <input id="profile-avatar-input" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only text-base sm:text-sm" />
+                    </label>
+                    <button id="profile-avatar-clear-btn" type="button" class="hidden rounded-full border border-line bg-white px-4 py-1.5 text-xs font-medium text-muted token-transition hover:border-deal hover:text-deal">清除头像</button>
+                  </div>
+                  <div id="profile-avatar-status" class="mt-2 text-[11px] text-muted"></div>
+                </div>
+              </div>
+            </section>
+            <form id="profile-nickname-form" class="min-w-0 rounded-2xl border border-line bg-white p-5 soft-shadow">
+              <h2 class="text-lg font-bold text-ink">昵称</h2>
+              <label class="mt-3 block text-xs font-medium text-muted">展示昵称
+                <input id="profile-nickname-input" type="text" maxlength="64" placeholder="输入昵称（留空恢复用户名）" class="mt-1 w-full min-w-0 rounded-lg border border-line px-3 py-2 text-base text-ink outline-none focus:border-brand sm:text-sm" />
+              </label>
+              <p class="mt-2 text-[11px] text-muted">展示优先级为昵称、用户名；留空保存可恢复显示用户名。</p>
+              <button id="profile-nickname-save-btn" type="submit" class="mt-4 inline-flex min-h-[40px] items-center justify-center rounded-full bg-brand px-5 py-2 text-xs font-semibold text-white token-transition hover:bg-brandHover">保存昵称</button>
+            </form>
+            <form id="profile-password-form" class="min-w-0 rounded-2xl border border-line bg-white p-5 soft-shadow lg:col-span-2">
+              <h2 class="text-lg font-bold text-ink">修改密码</h2>
+              <p class="mt-1 text-xs text-muted">修改成功后会自动替换本机登录凭证，其他设备的旧 token 立即失效。</p>
+              <div class="mt-4 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
+                <label class="block min-w-0 text-xs font-medium text-muted">当前密码
+                  <input id="profile-current-password" type="password" required maxlength="128" autocomplete="current-password" class="mt-1 w-full min-w-0 rounded-lg border border-line px-3 py-2 text-base text-ink outline-none focus:border-brand sm:text-sm" />
+                </label>
+                <label class="block min-w-0 text-xs font-medium text-muted">新密码
+                  <input id="profile-new-password" type="password" required minlength="6" maxlength="128" autocomplete="new-password" class="mt-1 w-full min-w-0 rounded-lg border border-line px-3 py-2 text-base text-ink outline-none focus:border-brand sm:text-sm" />
+                </label>
+                <label class="block min-w-0 text-xs font-medium text-muted">确认新密码
+                  <input id="profile-confirm-password" type="password" required minlength="6" maxlength="128" autocomplete="new-password" class="mt-1 w-full min-w-0 rounded-lg border border-line px-3 py-2 text-base text-ink outline-none focus:border-brand sm:text-sm" />
+                </label>
+              </div>
+              <button id="profile-password-submit-btn" type="submit" class="mt-4 inline-flex min-h-[40px] items-center justify-center rounded-full bg-brand px-5 py-2 text-xs font-semibold text-white token-transition hover:bg-brandHover">确认修改密码</button>
+            </form>
+          </div>
+        </section>
+      </div>
     </section>
 
     <section id="view-product-detail" data-view-panel="product-detail" class="hidden space-y-6">
@@ -226,6 +420,7 @@
           <div class="flex flex-wrap items-center gap-2">
             <span id="product-detail-shop-tag" class="inline-flex items-center rounded-full bg-[#EEF2FF] px-3 py-1 text-xs font-semibold text-brand">店铺 #— 官方店</span>
             <span class="inline-flex items-center rounded-full bg-[#F0FDF4] px-3 py-1 text-xs font-medium text-success">售后无忧</span>
+            <button id="product-detail-favorite-btn" type="button" aria-pressed="false" class="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-line bg-white px-3 py-1 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand">♡ 收藏</button>
           </div>
           <h1 id="product-detail-title" class="text-xl font-bold leading-snug text-ink sm:text-2xl">—</h1>
           <div id="product-detail-price" class="text-2xl font-bold text-deal sm:text-3xl"></div>
@@ -586,6 +781,10 @@
         </span>
         <span>购物车</span>
       </button>
+      <button id="mobile-nav-profile" type="button" class="flex min-h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1 text-[11px] font-medium text-muted token-transition">
+        <span class="text-lg leading-none" aria-hidden="true">👤</span>
+        <span>我的</span>
+      </button>
       <button id="mobile-nav-merchant" type="button" class="hidden flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 px-2 py-1 text-[11px] font-medium text-muted token-transition">
         <span class="text-lg leading-none" aria-hidden="true">🏪</span>
         <span>工作台</span>
@@ -828,6 +1027,9 @@
         ACCESSORIES: "桌面配件",
       };
       const CATALOG_PAGE_SIZE = 8;
+      const PROFILE_TABS = ["orders", "coupons", "favorites", "history", "addresses", "account"];
+      const ROLE_LABELS = { BUYER: "买家", MERCHANT: "商家", ADMIN: "管理员" };
+      const COUPON_STATUS_LABELS = { UNUSED: "未使用", LOCKED: "使用中(锁定)", USED: "已使用", EXPIRED: "已过期" };
 
       const state = {
         token: localStorage.getItem(TOKEN_KEY) || "",
@@ -849,6 +1051,27 @@
         catalogShopNumber: "",
         catalogCategories: [],
         catalogShops: [],
+        profileTab: "orders",
+        profileCoupons: [],
+        profileCouponCounts: { unused: 0, locked: 0, used: 0, expired: 0 },
+        profileCouponStatus: "ALL",
+        profileCouponDegraded: false,
+        profileCouponError: "",
+        profileCouponLoading: false,
+        profileCouponRequestSeq: 0,
+        profileCouponCenterUrl: "",
+        favorites: [],
+        favoriteIds: {},
+        favoritePending: {},
+        favoritesLoading: false,
+        favoritesLoaded: false,
+        favoritesRequestSeq: 0,
+        browseHistory: [],
+        browseHistoryLoading: false,
+        browseHistoryLoaded: false,
+        browseHistoryRequestSeq: 0,
+        profileAddressEditingId: null,
+        profileAvatarUploading: false,
         merchantProducts: [],
         merchantOrders: [],
         merchantOrderStatus: "",
@@ -937,6 +1160,45 @@
 
       function productCategoryLabel(code) {
         return PRODUCT_CATEGORY_LABELS[code] || PRODUCT_CATEGORY_LABELS.ACCESSORIES;
+      }
+
+      function roleLabel(role) {
+        return ROLE_LABELS[role] || role || "用户";
+      }
+
+      function profileDisplayName(user) {
+        if (!user) {
+          return "未登录";
+        }
+        const nickname = String(user.nickname || "").trim();
+        if (nickname) {
+          return nickname;
+        }
+        return String(user.username || "用户");
+      }
+
+      function avatarInitial(user) {
+        const name = profileDisplayName(user).trim();
+        return name ? name.charAt(0).toUpperCase() : "用";
+      }
+
+      function renderAvatarInto(container, user) {
+        if (!container) {
+          return;
+        }
+        clearNode(container);
+        if (user && user.avatar_url) {
+          const img = createEl("img", "h-full w-full object-cover");
+          img.src = user.avatar_url;
+          img.alt = profileDisplayName(user) + "的头像";
+          img.onerror = function () {
+            img.remove();
+            container.textContent = avatarInitial(user);
+          };
+          container.appendChild(img);
+        } else {
+          container.textContent = avatarInitial(user);
+        }
       }
 
       function statusBadge(status) {
@@ -1105,6 +1367,9 @@
         if (view === "cashier") {
           return isBuyer();
         }
+        if (view === "profile") {
+          return true;
+        }
         if (view === "merchant") {
           return isMerchant();
         }
@@ -1141,6 +1406,7 @@
         const coupon = byId("mobile-nav-coupon");
         const chat = byId("mobile-nav-chat");
         const cart = byId("mobile-nav-cart");
+        const profile = byId("mobile-nav-profile");
         const workbench = byId("mobile-nav-merchant");
         const outbox = byId("mobile-nav-ops");
         const merchantMode = isMerchant();
@@ -1149,6 +1415,7 @@
         coupon.classList.toggle("hidden", !buyerMode);
         chat.classList.toggle("hidden", !buyerMode);
         cart.classList.toggle("hidden", !buyerMode);
+        profile.classList.toggle("hidden", !buyerMode);
         workbench.classList.toggle("hidden", !merchantMode);
         outbox.classList.toggle("hidden", !adminMode);
         let order;
@@ -1157,12 +1424,13 @@
         } else if (adminMode) {
           order = [outbox, shop];
         } else {
-          order = [shop, coupon, chat, cart];
+          order = [shop, coupon, chat, cart, profile];
         }
         order.forEach(function (button) {
           items.appendChild(button);
         });
         updateMobileNavActive(shop, state.view === "buyer");
+        updateMobileNavActive(profile, buyerMode && state.view === "profile");
         updateMobileNavActive(workbench, merchantMode && state.view === "merchant");
         updateMobileNavActive(outbox, adminMode && state.view === "ops");
       }
@@ -1194,19 +1462,19 @@
         byId("orders-section").classList.toggle("hidden", !isBuyer());
         byId("buyer-chat-btn").classList.toggle("md:flex", isBuyer());
         if (user) {
-          let roleText = "买家";
-          if (user.role === "MERCHANT") {
-            roleText = "商家";
-          } else if (user.role === "ADMIN") {
-            roleText = "管理员";
-          }
-          status.textContent = user.username + " · " + roleText;
-          status.title = roleText;
-          status.className = "inline-block max-w-[140px] truncate rounded-full bg-[#EEF2FF] px-3 py-1 text-xs font-medium text-brand md:max-w-none";
+          const displayName = profileDisplayName(user);
+          const roleText = roleLabel(user.role);
+          byId("auth-status-name").textContent = displayName;
+          renderAvatarInto(byId("auth-status-avatar"), user);
+          status.title = roleText + " · " + displayName;
+          status.setAttribute("aria-label", "进入个人中心：" + displayName);
+          status.className = "inline-flex max-w-[168px] items-center gap-2 rounded-full bg-[#EEF2FF] px-2.5 py-1 text-xs font-medium text-brand token-transition hover:bg-[#E0E7FF]";
         } else {
-          status.textContent = "";
+          byId("auth-status-name").textContent = "";
+          clearNode(byId("auth-status-avatar"));
           status.title = "";
-          status.className = "hidden inline-block max-w-[140px] truncate rounded-full bg-surface px-3 py-1 text-xs font-medium text-ink md:max-w-none";
+          status.removeAttribute("aria-label");
+          status.className = "hidden max-w-[168px] items-center gap-2 rounded-full bg-[#EEF2FF] px-2.5 py-1 text-xs font-medium text-brand token-transition hover:bg-[#E0E7FF]";
         }
         const merchant = isMerchant();
         byId("merchant-locked").classList.toggle("hidden", merchant);
@@ -1216,9 +1484,11 @@
           switchView("buyer");
         }
         renderMobileNav();
+        renderProfile();
       }
 
       function setAuth(token, user) {
+        resetProfileData();
         state.token = token;
         state.user = user;
         localStorage.setItem(TOKEN_KEY, token);
@@ -1237,6 +1507,7 @@
       }
 
       function clearAuth() {
+        resetProfileData();
         state.token = "";
         state.user = null;
         localStorage.removeItem(TOKEN_KEY);
@@ -1284,7 +1555,7 @@
         closeAuthModal(true);
         renderAuthState();
         renderCouponCenterLink();
-        if (state.view !== "product-detail") {
+        if (state.view !== "product-detail" && state.view !== "profile") {
           switchView("buyer");
         }
         showToast("已进入游客模式，可浏览与搜索商品", "info");
@@ -1309,10 +1580,14 @@
         setAuth(data.access_token, data.user);
         showToast("已登录：" + data.user.username, "success");
         closeAuthModal(true);
-        if (state.view !== "product-detail") {
+        const keepProfile = state.view === "profile";
+        if (!keepProfile && state.view !== "product-detail") {
           switchView(defaultView());
         }
         await refreshAll();
+        if (keepProfile) {
+          openProfileTab(state.profileTab, { pushHistory: false, scroll: false });
+        }
       }
 
       function logout() {
@@ -1341,6 +1616,8 @@
         renderMerchantOrderFilters();
         renderMerchantOrders();
         renderCouponCenterLink();
+        closeProfileAddressForm();
+        byId("profile-password-form").reset();
         switchView("buyer");
         showToast("已退出登录", "info");
       }
@@ -1802,7 +2079,10 @@
             state.addresses = [];
             state.selectedAddressId = null;
           })
-          .then(renderAddressOptions);
+          .then(function () {
+            renderAddressOptions();
+            renderProfileAddresses();
+          });
       }
 
       function loadOrders() {
@@ -1818,7 +2098,913 @@
           .catch(function () {
             state.orders = [];
           })
-          .then(renderOrders);
+          .then(function () {
+            renderOrders();
+            renderProfileHeader();
+          });
+      }
+
+      function resetProfileData() {
+        state.profileCouponRequestSeq += 1;
+        state.favoritesRequestSeq += 1;
+        state.browseHistoryRequestSeq += 1;
+        state.profileCoupons = [];
+        state.profileCouponCounts = { unused: 0, locked: 0, used: 0, expired: 0 };
+        state.profileCouponStatus = "ALL";
+        state.profileCouponDegraded = false;
+        state.profileCouponError = "";
+        state.profileCouponLoading = false;
+        state.profileCouponCenterUrl = "";
+        state.favorites = [];
+        state.favoriteIds = {};
+        state.favoritePending = {};
+        state.favoritesLoading = false;
+        state.favoritesLoaded = false;
+        state.browseHistory = [];
+        state.browseHistoryLoading = false;
+        state.browseHistoryLoaded = false;
+        state.profileAddressEditingId = null;
+        state.profileAvatarUploading = false;
+      }
+
+      function loadMeProfile() {
+        if (!state.token) {
+          return Promise.resolve();
+        }
+        return api("/api/v1/me")
+          .then(function (profile) {
+            if (!state.token || !profile) {
+              return;
+            }
+            state.user = profile;
+            localStorage.setItem(USER_KEY, JSON.stringify(profile));
+            renderAuthState();
+            syncProfileAccountForm();
+          })
+          .catch(function (error) {
+            if (error.status !== 401) {
+              showToast("个人资料加载失败：" + error.message, "error");
+            }
+          });
+      }
+
+      function loadFavoriteCollection() {
+        state.favoritesRequestSeq += 1;
+        const requestSeq = state.favoritesRequestSeq;
+        if (!state.token) {
+          state.favorites = [];
+          state.favoriteIds = {};
+          state.favoritesLoaded = false;
+          renderProfileFavorites();
+          renderProducts();
+          renderProductDetailFavorite();
+          renderProfileHeader();
+          return Promise.resolve();
+        }
+        state.favoritesLoading = true;
+        return api("/api/v1/me/favorites")
+          .then(function (items) {
+            if (requestSeq !== state.favoritesRequestSeq) {
+              return;
+            }
+            const favorites = Array.isArray(items) ? items : [];
+            const favoriteIds = {};
+            favorites.forEach(function (item) {
+              favoriteIds[String(item.id)] = true;
+            });
+            state.favorites = favorites;
+            state.favoriteIds = favoriteIds;
+            state.favoritesLoaded = true;
+          })
+          .catch(function (error) {
+            if (requestSeq === state.favoritesRequestSeq && error.status !== 401) {
+              showToast("收藏夹加载失败：" + error.message, "error");
+            }
+          })
+          .then(function () {
+            if (requestSeq !== state.favoritesRequestSeq) {
+              return;
+            }
+            state.favoritesLoading = false;
+            renderProfileFavorites();
+            renderProducts();
+            renderProductDetailFavorite();
+            renderProfileHeader();
+          });
+      }
+
+      function loadProfileCoupons() {
+        state.profileCouponRequestSeq += 1;
+        const requestSeq = state.profileCouponRequestSeq;
+        if (!state.token) {
+          state.profileCoupons = [];
+          state.profileCouponCounts = { unused: 0, locked: 0, used: 0, expired: 0 };
+          state.profileCouponDegraded = false;
+          state.profileCouponError = "";
+          renderProfileCoupons();
+          renderProfileHeader();
+          return Promise.resolve();
+        }
+        state.profileCouponLoading = true;
+        renderProfileCoupons();
+        const status = state.profileCouponStatus || "ALL";
+        return api("/api/v1/me/coupons?status=" + encodeURIComponent(status))
+          .then(function (payload) {
+            if (requestSeq !== state.profileCouponRequestSeq) {
+              return;
+            }
+            state.profileCoupons = payload && Array.isArray(payload.items) ? payload.items : [];
+            state.profileCouponCounts = Object.assign(
+              { unused: 0, locked: 0, used: 0, expired: 0 },
+              (payload && payload.counts) || {}
+            );
+            state.profileCouponDegraded = Boolean(payload && payload.degraded);
+            state.profileCouponError = (payload && payload.error_message) || "";
+            if (payload && payload.coupon_center_url) {
+              state.profileCouponCenterUrl = payload.coupon_center_url;
+              applyCouponPublicUrl(payload.coupon_center_url);
+            }
+          })
+          .catch(function (error) {
+            if (requestSeq !== state.profileCouponRequestSeq) {
+              return;
+            }
+            if (error.status !== 401) {
+              state.profileCoupons = [];
+              state.profileCouponCounts = { unused: 0, locked: 0, used: 0, expired: 0 };
+              state.profileCouponDegraded = true;
+              state.profileCouponError = "优惠券服务暂时不可用，请稍后重试";
+            }
+          })
+          .then(function () {
+            if (requestSeq !== state.profileCouponRequestSeq) {
+              return;
+            }
+            state.profileCouponLoading = false;
+            renderProfileCoupons();
+            renderProfileHeader();
+          });
+      }
+
+      function loadBrowseHistory() {
+        state.browseHistoryRequestSeq += 1;
+        const requestSeq = state.browseHistoryRequestSeq;
+        if (!state.token) {
+          state.browseHistory = [];
+          state.browseHistoryLoaded = false;
+          renderProfileHistory();
+          renderProfileHeader();
+          return Promise.resolve();
+        }
+        state.browseHistoryLoading = true;
+        return api("/api/v1/me/browse-history?limit=50")
+          .then(function (items) {
+            if (requestSeq !== state.browseHistoryRequestSeq) {
+              return;
+            }
+            state.browseHistory = Array.isArray(items) ? items : [];
+            state.browseHistoryLoaded = true;
+          })
+          .catch(function (error) {
+            if (requestSeq === state.browseHistoryRequestSeq && error.status !== 401) {
+              showToast("浏览足迹加载失败：" + error.message, "error");
+            }
+          })
+          .then(function () {
+            if (requestSeq !== state.browseHistoryRequestSeq) {
+              return;
+            }
+            state.browseHistoryLoading = false;
+            renderProfileHistory();
+            renderProfileHeader();
+          });
+      }
+
+      function loadProfileData(tab) {
+        if (!state.token) {
+          return Promise.resolve();
+        }
+        const tasks = [
+          loadOrders(),
+          loadFavoriteCollection(),
+          loadBrowseHistory(),
+          loadProfileCoupons(),
+        ];
+        if (tab === "addresses") {
+          tasks.push(loadAddresses());
+        }
+        if (tab === "account") {
+          tasks.push(loadMeProfile());
+        }
+        return Promise.allSettled(tasks);
+      }
+
+      function openProfileTab(tab, options) {
+        const opts = options || {};
+        const nextTab = PROFILE_TABS.indexOf(tab) !== -1 ? tab : "orders";
+        state.profileTab = nextTab;
+        switchView("profile");
+        const nextUrl = buildProfileUrl(nextTab);
+        const currentUrl = window.location.pathname + window.location.search + window.location.hash;
+        if (nextUrl !== currentUrl) {
+          if (opts.pushHistory === false) {
+            window.history.replaceState({ profileTab: nextTab }, "", nextUrl);
+          } else {
+            window.history.pushState({ profileTab: nextTab }, "", nextUrl);
+          }
+        }
+        renderProfile();
+        if (nextTab === "account") {
+          syncProfileAccountForm();
+        }
+        if (state.token) {
+          loadProfileData(nextTab);
+        }
+        if (opts.scroll !== false) {
+          window.scrollTo(0, 0);
+        }
+      }
+
+      function renderProfileHeader() {
+        const logged = Boolean(state.token && state.user);
+        byId("profile-login-required").classList.toggle("hidden", logged);
+        byId("profile-content").classList.toggle("hidden", !logged);
+        if (!logged) {
+          return;
+        }
+        const user = state.user;
+        renderAvatarInto(byId("profile-avatar"), user);
+        byId("profile-display-name").textContent = profileDisplayName(user);
+        byId("profile-username").textContent = "@" + String(user.username || "—");
+        byId("profile-role-badge").textContent = roleLabel(user.role);
+        byId("profile-stat-orders").textContent = String(isBuyer() ? (state.orders || []).length : 0);
+        byId("profile-stat-coupons").textContent = String(Math.max(0, Number(state.profileCouponCounts.unused || 0)));
+        byId("profile-stat-favorites").textContent = String((state.favorites || []).length);
+        byId("profile-stat-history").textContent = String((state.browseHistory || []).length);
+      }
+
+      function renderProfileTabs() {
+        document.querySelectorAll("[data-profile-tab]").forEach(function (button) {
+          const active = (button.dataset.profileTab || "") === state.profileTab;
+          button.setAttribute("aria-selected", active ? "true" : "false");
+          button.className = "profile-tab shrink-0 rounded-full border px-4 py-2 text-xs font-semibold token-transition " + (active ? "border-brand bg-brand text-white" : "border-line bg-white text-ink hover:border-brand hover:text-brand");
+        });
+        document.querySelectorAll("[data-profile-panel]").forEach(function (panel) {
+          panel.classList.toggle("hidden", (panel.dataset.profilePanel || "") !== state.profileTab);
+        });
+      }
+
+      function renderProfile() {
+        renderProfileHeader();
+        renderProfileTabs();
+        renderOrders();
+        renderProfileCoupons();
+        renderProfileFavorites();
+        renderProfileHistory();
+        renderProfileAddresses();
+        if (state.token && state.user) {
+          renderAvatarInto(byId("profile-account-avatar-preview"), state.user);
+          byId("profile-avatar-clear-btn").classList.toggle("hidden", !state.user.avatar_url);
+        }
+      }
+
+      function renderProfileCouponFilters() {
+        const counts = state.profileCouponCounts || {};
+        const total = ["unused", "locked", "used", "expired"].reduce(function (sum, key) {
+          return sum + Math.max(0, Number(counts[key] || 0));
+        }, 0);
+        document.querySelectorAll("[data-profile-coupon-status]").forEach(function (button) {
+          const code = button.dataset.profileCouponStatus || "ALL";
+          const active = code === (state.profileCouponStatus || "ALL");
+          button.setAttribute("aria-pressed", active ? "true" : "false");
+          button.className = "shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium token-transition " + (active ? "border-brand bg-brand text-white" : "border-line bg-white text-ink hover:border-brand hover:text-brand");
+          const badge = button.querySelector("[data-profile-coupon-count]");
+          if (badge) {
+            const value = code === "ALL" ? total : Number(counts[code.toLowerCase()] || 0);
+            badge.textContent = String(Math.max(0, value));
+          }
+        });
+      }
+
+      function buildCouponCard(coupon) {
+        const card = createEl("article", "flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-white p-4 soft-shadow");
+        const header = createEl("div", "flex flex-wrap items-start justify-between gap-2");
+        const heading = createEl("div", "min-w-0 flex-1");
+        heading.appendChild(createEl("h3", "break-words text-sm font-bold text-ink", coupon.name || "优惠券 #" + coupon.coupon_id));
+        heading.appendChild(createEl("div", "mt-1 break-all text-[11px] text-muted", "店铺 #" + (coupon.shop_number || "—") + " · 券号 " + (coupon.coupon_id || "—")));
+        header.appendChild(heading);
+        const statusStyles = {
+          UNUSED: "border-[#BBF7D0] bg-[#F0FDF4] text-success",
+          LOCKED: "border-[#FDE68A] bg-[#FFFBEB] text-warning",
+          USED: "border-line bg-surface text-muted",
+          EXPIRED: "border-line bg-surface text-muted",
+        };
+        header.appendChild(createEl("span", "shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold " + (statusStyles[coupon.status] || statusStyles.USED), COUPON_STATUS_LABELS[coupon.status] || coupon.status));
+        card.appendChild(header);
+        const face = createEl("div", "flex flex-wrap items-baseline gap-x-3 gap-y-1");
+        face.appendChild(createEl("span", "text-2xl font-bold text-deal", money(coupon.discount_amount)));
+        const threshold = Number(coupon.threshold_amount || 0);
+        face.appendChild(createEl("span", "text-xs text-muted", threshold > 0 ? "门槛：满 " + money(threshold) + " 可用" : "门槛：无门槛"));
+        card.appendChild(face);
+        card.appendChild(createEl("div", "text-xs leading-relaxed text-muted", "有效期：" + formatOrderTime(coupon.valid_start_time) + " 至 " + formatOrderTime(coupon.valid_end_time)));
+        return card;
+      }
+
+      function renderProfileCoupons() {
+        renderProfileCouponFilters();
+        const list = byId("profile-coupon-list");
+        const empty = byId("profile-coupon-empty");
+        const degraded = byId("profile-coupon-degraded");
+        if (!list || !empty || !degraded) {
+          return;
+        }
+        clearNode(list);
+        const items = state.profileCoupons || [];
+        items.forEach(function (coupon) {
+          list.appendChild(buildCouponCard(coupon));
+        });
+        const isDegraded = Boolean(state.profileCouponDegraded);
+        degraded.classList.toggle("hidden", !isDegraded);
+        degraded.classList.toggle("flex", isDegraded);
+        byId("profile-coupon-error").textContent = state.profileCouponError || "优惠券服务暂时不可用，请稍后重试";
+        if (state.profileCouponLoading && items.length === 0) {
+          empty.classList.remove("hidden");
+          empty.textContent = "正在加载优惠券…";
+        } else if (!isDegraded && items.length === 0) {
+          empty.classList.remove("hidden");
+          empty.textContent = "暂无符合条件的优惠券。";
+        } else {
+          empty.classList.add("hidden");
+        }
+        renderCouponCenterLink();
+      }
+
+      function buildProfileProductCard(item, mode) {
+        const card = createEl("article", "flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-white p-3 soft-shadow sm:flex-row");
+        const cover = createEl("div", "relative flex h-24 w-full shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl bg-surface sm:h-20 sm:w-20");
+        cover.addEventListener("click", function () { openProductDetail(item); });
+        if (item.image_url) {
+          const img = createEl("img", "h-full w-full object-contain p-2");
+          img.src = item.image_url;
+          img.alt = item.title;
+          img.setAttribute("loading", "lazy");
+          img.onerror = function () {
+            img.remove();
+            cover.appendChild(productIcon(item.title, "h-14 w-14"));
+          };
+          cover.appendChild(img);
+        } else {
+          cover.appendChild(productIcon(item.title, "h-14 w-14"));
+        }
+        const online = Number(item.status) === 1;
+        if (!online) {
+          cover.appendChild(createEl("span", "absolute left-1.5 top-1.5 rounded-full bg-deal px-2 py-0.5 text-[10px] font-semibold text-white", "已下架"));
+        }
+        card.appendChild(cover);
+        const body = createEl("div", "flex min-w-0 flex-1 flex-col");
+        const header = createEl("div", "flex items-start justify-between gap-2");
+        const title = createEl("h3", "min-w-0 cursor-pointer break-words text-sm font-semibold text-ink", item.title);
+        title.addEventListener("click", function () { openProductDetail(item); });
+        header.appendChild(title);
+        header.appendChild(createEl("span", "shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold " + (online ? "border-[#BBF7D0] bg-[#F0FDF4] text-success" : "border-[#FECACA] bg-dealSoft text-deal"), online ? "在售" : "已下架"));
+        body.appendChild(header);
+        const meta = createEl("div", "mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1");
+        meta.appendChild(createEl("span", "rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[10px] font-semibold text-brand", productCategoryLabel(item.category)));
+        meta.appendChild(createEl("span", "text-[11px] text-muted", "已售 " + Math.max(0, Number(item.sales_count || 0)) + " 件"));
+        body.appendChild(meta);
+        const priceRow = createEl("div", "mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5");
+        priceRow.appendChild(createEl("span", "text-base font-bold text-ink", money(item.price)));
+        priceRow.appendChild(createEl("span", "text-xs text-muted", "库存 " + Math.max(0, Number(item.stock || 0)) + " 件"));
+        body.appendChild(priceRow);
+        const timeText = mode === "favorites" ? "收藏于 " + formatOrderTime(item.favorite_created_at) : "最近浏览 " + formatOrderTime(item.viewed_at);
+        body.appendChild(createEl("div", "mt-1 text-[11px] text-muted", timeText));
+        const actions = createEl("div", "mt-3 flex flex-wrap gap-2");
+        const viewButton = createEl("button", "inline-flex min-h-[34px] items-center justify-center rounded-full border border-line px-3 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand", "查看详情");
+        viewButton.type = "button";
+        viewButton.addEventListener("click", function () { openProductDetail(item); });
+        actions.appendChild(viewButton);
+        const cartButton = createEl("button", "inline-flex min-h-[34px] items-center justify-center rounded-full bg-brand px-3 py-1.5 text-xs font-semibold text-white token-transition hover:bg-brandHover disabled:cursor-not-allowed disabled:bg-line disabled:text-muted", online && Number(item.stock) > 0 ? "加入购物车" : "暂不可购买");
+        cartButton.type = "button";
+        cartButton.disabled = !online || Number(item.stock) <= 0;
+        cartButton.addEventListener("click", function () { addToCart(item); });
+        actions.appendChild(cartButton);
+        if (mode === "favorites") {
+          const removeButton = createEl("button", "inline-flex min-h-[34px] items-center justify-center rounded-full border border-[#FECACA] px-3 py-1.5 text-xs font-medium text-deal token-transition hover:bg-dealSoft", "取消收藏");
+          removeButton.type = "button";
+          removeButton.addEventListener("click", function () { removeFavorite(item.id); });
+          actions.appendChild(removeButton);
+        } else {
+          const deleteButton = createEl("button", "inline-flex min-h-[34px] items-center justify-center rounded-full border border-line px-3 py-1.5 text-xs font-medium text-muted token-transition hover:border-deal hover:text-deal", "删除足迹");
+          deleteButton.type = "button";
+          deleteButton.addEventListener("click", function () { deleteBrowseHistoryItem(item.id); });
+          actions.appendChild(deleteButton);
+        }
+        body.appendChild(actions);
+        card.appendChild(body);
+        return card;
+      }
+
+      function renderProfileFavorites() {
+        const list = byId("profile-favorites-list");
+        const empty = byId("profile-favorites-empty");
+        if (!list || !empty) {
+          return;
+        }
+        clearNode(list);
+        const items = state.favorites || [];
+        items.forEach(function (item) {
+          list.appendChild(buildProfileProductCard(item, "favorites"));
+        });
+        empty.classList.toggle("hidden", items.length > 0 || state.favoritesLoading);
+        empty.textContent = state.favoritesLoading ? "正在加载收藏夹…" : "还没有收藏商品，去商城点亮喜欢的心形按钮吧。";
+      }
+
+      function renderProfileHistory() {
+        const list = byId("profile-history-list");
+        const empty = byId("profile-history-empty");
+        if (!list || !empty) {
+          return;
+        }
+        clearNode(list);
+        const items = state.browseHistory || [];
+        items.forEach(function (item) {
+          list.appendChild(buildProfileProductCard(item, "history"));
+        });
+        empty.classList.toggle("hidden", items.length > 0 || state.browseHistoryLoading);
+        empty.textContent = state.browseHistoryLoading ? "正在加载浏览足迹…" : "暂无浏览足迹，打开商品详情后会自动记录。";
+        const clearButton = byId("profile-history-clear-btn");
+        if (clearButton) {
+          clearButton.disabled = items.length === 0;
+        }
+      }
+
+      function renderProductDetailFavorite() {
+        const button = byId("product-detail-favorite-btn");
+        if (!button) {
+          return;
+        }
+        const product = state.productDetail;
+        if (!product) {
+          button.classList.add("hidden");
+          return;
+        }
+        button.classList.remove("hidden");
+        const active = Boolean(state.favoriteIds[String(product.id)]);
+        button.setAttribute("aria-pressed", active ? "true" : "false");
+        button.textContent = active ? "♥ 已收藏" : "♡ 收藏";
+        button.className = "inline-flex min-h-[32px] items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium token-transition " + (active ? "border-deal bg-dealSoft text-deal" : "border-line bg-white text-ink hover:border-brand hover:text-brand");
+      }
+
+      function removeFavorite(productId) {
+        if (!state.token) {
+          return Promise.resolve();
+        }
+        const id = String(productId);
+        if (state.favoritePending[id]) {
+          return Promise.resolve();
+        }
+        state.favoritePending[id] = true;
+        return api("/api/v1/me/favorites/" + encodeURIComponent(id), { method: "DELETE" })
+          .then(function () {
+            state.favorites = (state.favorites || []).filter(function (item) {
+              return String(item.id) !== id;
+            });
+            delete state.favoriteIds[id];
+            showToast("已取消收藏", "success");
+          })
+          .catch(function (error) {
+            showToast("取消收藏失败：" + error.message, "error");
+          })
+          .then(function () {
+            delete state.favoritePending[id];
+            renderProfileFavorites();
+            renderProducts();
+            renderProductDetailFavorite();
+            renderProfileHeader();
+          });
+      }
+
+      function toggleFavorite(product) {
+        if (!product) {
+          return Promise.resolve();
+        }
+        if (!state.token) {
+          openAuthModal("login");
+          showToast("请先登录后收藏商品", "warning");
+          return Promise.resolve();
+        }
+        const id = String(product.id);
+        if (state.favoriteIds[id]) {
+          return removeFavorite(id);
+        }
+        if (state.favoritePending[id]) {
+          return Promise.resolve();
+        }
+        state.favoritePending[id] = true;
+        return api("/api/v1/me/favorites/" + encodeURIComponent(id), { method: "POST" })
+          .then(function (item) {
+            const exists = (state.favorites || []).some(function (favorite) {
+              return String(favorite.id) === id;
+            });
+            if (!exists) {
+              state.favorites = [item].concat(state.favorites || []);
+            }
+            state.favoriteIds[id] = true;
+            state.favoritesLoaded = true;
+            showToast("已加入收藏", "success");
+          })
+          .catch(function (error) {
+            showToast("收藏失败：" + error.message, "error");
+          })
+          .then(function () {
+            delete state.favoritePending[id];
+            renderProfileFavorites();
+            renderProducts();
+            renderProductDetailFavorite();
+            renderProfileHeader();
+          });
+      }
+
+      function reportBrowseHistory(productId) {
+        if (!state.token || !isBuyer()) {
+          return;
+        }
+        api("/api/v1/me/browse-history/" + encodeURIComponent(String(productId)), { method: "POST" })
+          .then(function (item) {
+            if (!item || !state.browseHistoryLoaded) {
+              return;
+            }
+            state.browseHistory = [item].concat((state.browseHistory || []).filter(function (history) {
+              return String(history.id) !== String(item.id);
+            })).slice(0, 50);
+            renderProfileHistory();
+            renderProfileHeader();
+          })
+          .catch(function () {
+            // Browse-history reporting is intentionally silent.
+          });
+      }
+
+      function deleteBrowseHistoryItem(productId) {
+        if (!state.token) {
+          return Promise.resolve();
+        }
+        const id = String(productId);
+        return api("/api/v1/me/browse-history/" + encodeURIComponent(id), { method: "DELETE" })
+          .then(function () {
+            state.browseHistory = (state.browseHistory || []).filter(function (item) {
+              return String(item.id) !== id;
+            });
+            showToast("已删除该条足迹", "success");
+            renderProfileHistory();
+            renderProfileHeader();
+          })
+          .catch(function (error) {
+            showToast("删除足迹失败：" + error.message, "error");
+          });
+      }
+
+      function clearBrowseHistory() {
+        if (!state.token) {
+          return Promise.resolve();
+        }
+        return api("/api/v1/me/browse-history", { method: "DELETE" })
+          .then(function () {
+            state.browseHistory = [];
+            showToast("浏览足迹已清空", "success");
+            renderProfileHistory();
+            renderProfileHeader();
+          })
+          .catch(function (error) {
+            showToast("清空足迹失败：" + error.message, "error");
+          });
+      }
+
+      function renderProfileAddresses() {
+        const list = byId("profile-address-list");
+        const empty = byId("profile-address-empty");
+        const addButton = byId("profile-address-add-btn");
+        if (!list || !empty || !addButton) {
+          return;
+        }
+        clearNode(list);
+        if (!isBuyer()) {
+          addButton.classList.add("hidden");
+          empty.classList.remove("hidden");
+          empty.textContent = "请使用买家账号管理收货地址。";
+          return;
+        }
+        addButton.classList.remove("hidden");
+        const addresses = state.addresses || [];
+        addresses.forEach(function (address) {
+          const card = createEl("article", "rounded-2xl border bg-white p-4 soft-shadow " + (address.is_default ? "border-brand" : "border-line"));
+          const header = createEl("div", "flex flex-wrap items-center justify-between gap-2");
+          const who = createEl("div", "flex min-w-0 flex-wrap items-center gap-2");
+          who.appendChild(createEl("span", "text-sm font-bold text-ink", address.receiver_name));
+          who.appendChild(createEl("span", "text-xs text-muted", address.phone));
+          if (address.is_default) {
+            who.appendChild(createEl("span", "rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[10px] font-semibold text-brand", "默认地址"));
+          }
+          header.appendChild(who);
+          card.appendChild(header);
+          card.appendChild(createEl("p", "mt-2 break-words text-xs leading-relaxed text-muted", address.province + address.city + address.detail));
+          const actions = createEl("div", "mt-3 flex flex-wrap gap-2");
+          if (!address.is_default) {
+            const defaultButton = createEl("button", "inline-flex min-h-[34px] items-center justify-center rounded-full border border-line px-3 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand", "设为默认");
+            defaultButton.type = "button";
+            defaultButton.addEventListener("click", function () { setDefaultProfileAddress(address.id); });
+            actions.appendChild(defaultButton);
+          }
+          const editButton = createEl("button", "inline-flex min-h-[34px] items-center justify-center rounded-full border border-line px-3 py-1.5 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand", "编辑");
+          editButton.type = "button";
+          editButton.addEventListener("click", function () { openProfileAddressForm(address); });
+          actions.appendChild(editButton);
+          const deleteButton = createEl("button", "inline-flex min-h-[34px] items-center justify-center rounded-full border border-[#FECACA] px-3 py-1.5 text-xs font-medium text-deal token-transition hover:bg-dealSoft", "删除");
+          deleteButton.type = "button";
+          deleteButton.addEventListener("click", function () { removeProfileAddress(address.id); });
+          actions.appendChild(deleteButton);
+          card.appendChild(actions);
+          list.appendChild(card);
+        });
+        empty.classList.toggle("hidden", addresses.length > 0);
+        empty.textContent = "还没有收货地址，点击「新增地址」添加。";
+      }
+
+      function openProfileAddressForm(address) {
+        const form = byId("profile-address-form");
+        if (!form) {
+          return;
+        }
+        if (address) {
+          state.profileAddressEditingId = String(address.id);
+          byId("profile-address-id").value = String(address.id);
+          byId("profile-address-receiver").value = address.receiver_name || "";
+          byId("profile-address-phone").value = address.phone || "";
+          byId("profile-address-province").value = address.province || "";
+          byId("profile-address-city").value = address.city || "";
+          byId("profile-address-detail").value = address.detail || "";
+          byId("profile-address-default").checked = Boolean(address.is_default);
+          byId("profile-address-form-title").textContent = "编辑收货地址";
+          byId("profile-address-submit").textContent = "保存修改";
+        } else {
+          state.profileAddressEditingId = null;
+          form.reset();
+          byId("profile-address-id").value = "";
+          byId("profile-address-form-title").textContent = "新增收货地址";
+          byId("profile-address-submit").textContent = "保存地址";
+        }
+        form.classList.remove("hidden");
+        form.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+
+      function closeProfileAddressForm() {
+        const form = byId("profile-address-form");
+        if (!form) {
+          return;
+        }
+        state.profileAddressEditingId = null;
+        form.reset();
+        byId("profile-address-id").value = "";
+        byId("profile-address-form-title").textContent = "新增收货地址";
+        byId("profile-address-submit").textContent = "保存地址";
+        form.classList.add("hidden");
+      }
+
+      async function submitProfileAddressForm(event) {
+        event.preventDefault();
+        if (!state.token) {
+          openAuthModal("login");
+          return;
+        }
+        const payload = {
+          receiver_name: byId("profile-address-receiver").value.trim(),
+          phone: byId("profile-address-phone").value.trim(),
+          province: byId("profile-address-province").value.trim(),
+          city: byId("profile-address-city").value.trim(),
+          detail: byId("profile-address-detail").value.trim(),
+          is_default: byId("profile-address-default").checked,
+        };
+        const editingId = state.profileAddressEditingId;
+        try {
+          const saved = editingId
+            ? await api("/api/v1/addresses/" + encodeURIComponent(editingId), { method: "PATCH", body: payload })
+            : await api("/api/v1/addresses", { method: "POST", body: payload });
+          if (saved && saved.id) {
+            state.selectedAddressId = String(saved.id);
+          }
+          showToast(editingId ? "收货地址已更新" : "收货地址已新增", "success");
+          closeProfileAddressForm();
+          await loadAddresses();
+          renderCart();
+        } catch (error) {
+          showToast("保存地址失败：" + error.message, "error");
+        }
+      }
+
+      async function removeProfileAddress(addressId) {
+        if (!state.token) {
+          openAuthModal("login");
+          return;
+        }
+        try {
+          await api("/api/v1/addresses/" + encodeURIComponent(String(addressId)), { method: "DELETE" });
+          if (String(state.profileAddressEditingId) === String(addressId)) {
+            closeProfileAddressForm();
+          }
+          if (String(state.selectedAddressId) === String(addressId)) {
+            state.selectedAddressId = null;
+          }
+          showToast("收货地址已删除", "success");
+          await loadAddresses();
+          renderCart();
+        } catch (error) {
+          showToast("删除地址失败：" + error.message, "error");
+        }
+      }
+
+      async function setDefaultProfileAddress(addressId) {
+        if (!state.token) {
+          openAuthModal("login");
+          return;
+        }
+        try {
+          await api("/api/v1/addresses/" + encodeURIComponent(String(addressId)) + "/default", { method: "PUT" });
+          state.selectedAddressId = String(addressId);
+          showToast("已设为默认地址", "success");
+          await loadAddresses();
+          renderCart();
+        } catch (error) {
+          showToast("设置默认地址失败：" + error.message, "error");
+        }
+      }
+
+      function syncProfileAccountForm() {
+        if (!state.token || !state.user) {
+          return;
+        }
+        byId("profile-nickname-input").value = state.user.nickname || "";
+        renderAvatarInto(byId("profile-account-avatar-preview"), state.user);
+        byId("profile-avatar-clear-btn").classList.toggle("hidden", !state.user.avatar_url);
+        if (!state.profileAvatarUploading) {
+          byId("profile-avatar-status").textContent = state.user.avatar_url ? "当前已设置自定义头像" : "未设置头像，将显示首字母徽章";
+        }
+      }
+
+      function applyUpdatedUser(profile) {
+        if (!profile) {
+          return;
+        }
+        state.user = profile;
+        localStorage.setItem(USER_KEY, JSON.stringify(profile));
+        renderAuthState();
+        syncProfileAccountForm();
+      }
+
+      async function uploadProfileAvatarFile(file) {
+        const formData = new FormData();
+        formData.append("file", file);
+        let response;
+        try {
+          response = await fetch("/api/v1/me/avatar", {
+            method: "POST",
+            headers: { Authorization: "Bearer " + state.token },
+            body: formData,
+          });
+        } catch (error) {
+          throw new Error("头像上传失败，请确认后端已启动");
+        }
+        let payload = null;
+        try {
+          payload = await response.json();
+        } catch (error) {
+          payload = null;
+        }
+        if (!response.ok) {
+          let detail = "头像上传失败 (" + response.status + ")";
+          if (payload && payload.detail !== undefined) {
+            detail = typeof payload.detail === "string" ? payload.detail : JSON.stringify(payload.detail);
+          }
+          const uploadError = new Error(detail);
+          uploadError.status = response.status;
+          throw uploadError;
+        }
+        return payload;
+      }
+
+      async function handleProfileAvatarSelected(event) {
+        const input = event.target;
+        const file = input.files && input.files[0];
+        if (!file) {
+          return;
+        }
+        if (!state.token) {
+          openAuthModal("login");
+          input.value = "";
+          return;
+        }
+        const status = byId("profile-avatar-status");
+        state.profileAvatarUploading = true;
+        status.textContent = "上传中…";
+        try {
+          const payload = await uploadProfileAvatarFile(file);
+          if (payload && payload.avatar_url) {
+            state.user.avatar_url = payload.avatar_url;
+            localStorage.setItem(USER_KEY, JSON.stringify(state.user));
+            renderAuthState();
+            syncProfileAccountForm();
+            status.textContent = "头像已更新";
+            showToast("头像已更新", "success");
+          }
+        } catch (error) {
+          status.textContent = "上传失败：" + error.message;
+          showToast("头像上传失败：" + error.message, error.status === 413 ? "warning" : "error");
+        } finally {
+          state.profileAvatarUploading = false;
+          input.value = "";
+        }
+      }
+
+      async function clearProfileAvatar() {
+        if (!state.token) {
+          openAuthModal("login");
+          return;
+        }
+        try {
+          const profile = await api("/api/v1/me/profile", { method: "PATCH", body: { avatar_url: null } });
+          applyUpdatedUser(profile);
+          showToast("头像已清除", "success");
+        } catch (error) {
+          showToast("清除头像失败：" + error.message, "error");
+        }
+      }
+
+      async function submitProfileNickname(event) {
+        event.preventDefault();
+        if (!state.token) {
+          openAuthModal("login");
+          return;
+        }
+        const raw = byId("profile-nickname-input").value.trim();
+        if (raw.length > 64) {
+          showToast("昵称不能超过 64 个字符", "warning");
+          return;
+        }
+        try {
+          const profile = await api("/api/v1/me/profile", { method: "PATCH", body: { nickname: raw || null } });
+          applyUpdatedUser(profile);
+          showToast(raw ? "昵称已更新" : "已恢复显示用户名", "success");
+        } catch (error) {
+          showToast("保存昵称失败：" + error.message, "error");
+        }
+      }
+
+      async function submitProfilePassword(event) {
+        event.preventDefault();
+        if (!state.token) {
+          openAuthModal("login");
+          return;
+        }
+        const currentPassword = byId("profile-current-password").value;
+        const newPassword = byId("profile-new-password").value;
+        const confirmPassword = byId("profile-confirm-password").value;
+        if (!currentPassword || !newPassword || !confirmPassword) {
+          showToast("请完整填写当前密码、新密码与确认密码", "warning");
+          return;
+        }
+        if (newPassword.length < 6) {
+          showToast("新密码至少需要 6 个字符", "warning");
+          return;
+        }
+        if (newPassword !== confirmPassword) {
+          showToast("两次输入的新密码不一致", "warning");
+          return;
+        }
+        if (newPassword === currentPassword) {
+          showToast("新密码不能与当前密码相同", "warning");
+          return;
+        }
+        const button = byId("profile-password-submit-btn");
+        button.disabled = true;
+        button.textContent = "修改中…";
+        try {
+          const data = await api("/api/v1/me/password", {
+            method: "POST",
+            body: { current_password: currentPassword, new_password: newPassword },
+          });
+          state.token = data.access_token;
+          state.user = data.user;
+          localStorage.setItem(TOKEN_KEY, state.token);
+          localStorage.setItem(USER_KEY, JSON.stringify(state.user));
+          byId("profile-password-form").reset();
+          renderAuthState();
+          syncProfileAccountForm();
+          showToast("密码修改成功，已自动更新登录凭证", "success");
+        } catch (error) {
+          showToast("修改密码失败：" + error.message, "error");
+        } finally {
+          button.disabled = false;
+          button.textContent = "确认修改密码";
+        }
       }
 
       function isHttpUrl(value) {
@@ -1851,6 +3037,12 @@
         }
         const href = isBuyer() ? buildCouponCenterUrl(state.couponPublicUrl) : "";
         link.setAttribute("href", href || "#");
+        const profileLink = byId("profile-coupon-center-btn");
+        if (profileLink) {
+          const profileBase = state.profileCouponCenterUrl || state.couponPublicUrl;
+          const profileHref = isBuyer() ? buildCouponCenterUrl(profileBase) : "";
+          profileLink.setAttribute("href", profileHref || "#");
+        }
       }
 
       function guardCouponAccess(event) {
@@ -1912,7 +3104,7 @@
         renderAuthState();
         const tasks = [loadProducts(), loadPublicConfig()];
         if (isBuyer()) {
-          tasks.push(loadCart(), loadAddresses(), loadOrders());
+          tasks.push(loadCart(), loadAddresses(), loadOrders(), loadFavoriteCollection());
         } else {
           state.cart = [];
           state.addresses = [];
@@ -1923,9 +3115,16 @@
           state.selectedAddressId = null;
           state.checkoutPending = {};
           state.idempotencyKeys = {};
+          state.favorites = [];
+          state.favoriteIds = {};
+          state.favoritesLoaded = false;
+          state.browseHistory = [];
+          state.browseHistoryLoaded = false;
           renderCart();
           renderAddressOptions();
           renderOrders();
+          renderProfileFavorites();
+          renderProfileHistory();
         }
         if (isMerchant()) {
           tasks.push(loadMerchantProducts(), loadMerchantRefunds(), loadMerchantOrders());
@@ -2025,7 +3224,16 @@
           priceRow.appendChild(createEl("span", "text-xs text-muted", "券后试算更省"));
           body.appendChild(priceRow);
           body.appendChild(createEl("p", "mt-1 text-xs text-muted", "剩余库存 " + product.stock + " 件"));
-          const button = createEl("button", "mt-4 inline-flex min-h-[36px] w-full items-center justify-center rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white token-transition hover:bg-brandHover disabled:cursor-not-allowed disabled:bg-line disabled:text-muted sm:text-sm", product.stock > 0 ? "加入购物车" : "已售罄");
+          const favoriteActive = Boolean(state.favoriteIds[String(product.id)]);
+          const favoriteButton = createEl("button", "mt-2 inline-flex min-h-[34px] w-full items-center justify-center gap-1 rounded-full border px-2 py-1 text-[11px] font-semibold token-transition " + (favoriteActive ? "border-deal bg-dealSoft text-deal" : "border-line bg-white text-ink hover:border-brand hover:text-brand"), favoriteActive ? "♥ 已收藏" : "♡ 收藏");
+          favoriteButton.type = "button";
+          favoriteButton.setAttribute("aria-pressed", favoriteActive ? "true" : "false");
+          favoriteButton.addEventListener("click", function (event) {
+            event.stopPropagation();
+            toggleFavorite(product);
+          });
+          body.appendChild(favoriteButton);
+          const button = createEl("button", "mt-2 inline-flex min-h-[36px] w-full items-center justify-center rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white token-transition hover:bg-brandHover disabled:cursor-not-allowed disabled:bg-line disabled:text-muted sm:text-sm", product.stock > 0 ? "加入购物车" : "已售罄");
           button.type = "button";
           button.disabled = product.stock <= 0;
           button.addEventListener("click", function (event) {
@@ -2052,8 +3260,10 @@
         if (productId) {
           url.searchParams.set("product_id", String(productId));
           url.searchParams.delete("cashier_order_id");
+          url.searchParams.delete("profile_tab");
         } else {
           url.searchParams.delete("product_id");
+          url.searchParams.delete("profile_tab");
         }
         return url.pathname + url.search + url.hash;
       }
@@ -2079,14 +3289,43 @@
         if (orderId) {
           url.searchParams.set("cashier_order_id", String(orderId));
           url.searchParams.delete("product_id");
+          url.searchParams.delete("profile_tab");
         } else {
           url.searchParams.delete("cashier_order_id");
+          url.searchParams.delete("profile_tab");
         }
         return url.pathname + url.search + url.hash;
       }
 
       function replaceCashierUrl(orderId) {
         const nextUrl = buildCashierUrl(orderId);
+        const currentUrl = window.location.pathname + window.location.search + window.location.hash;
+        if (nextUrl !== currentUrl) {
+          window.history.replaceState({}, "", nextUrl);
+        }
+      }
+
+      function profileTabFromLocation() {
+        const value = new URLSearchParams(window.location.search).get("profile_tab");
+        return value && PROFILE_TABS.indexOf(value) !== -1 ? value : null;
+      }
+
+      function buildProfileUrl(tab) {
+        const url = new URL(window.location.href);
+        url.searchParams.set("profile_tab", PROFILE_TABS.indexOf(tab) !== -1 ? tab : "orders");
+        url.searchParams.delete("product_id");
+        url.searchParams.delete("cashier_order_id");
+        return url.pathname + url.search + url.hash;
+      }
+
+      function replaceProfileUrl(tab) {
+        const url = new URL(window.location.href);
+        if (tab) {
+          url.searchParams.set("profile_tab", tab);
+        } else {
+          url.searchParams.delete("profile_tab");
+        }
+        const nextUrl = url.pathname + url.search + url.hash;
         const currentUrl = window.location.pathname + window.location.search + window.location.hash;
         if (nextUrl !== currentUrl) {
           window.history.replaceState({}, "", nextUrl);
@@ -2153,6 +3392,7 @@
         byId("product-detail-spec-sales").textContent = Math.max(0, Number(product.sales_count || 0)) + " 件";
         byId("product-detail-spec-stock").textContent = stock + " 件";
         updateProductDetailControls();
+        renderProductDetailFavorite();
       }
 
       function openProductDetail(product, options) {
@@ -2171,6 +3411,7 @@
             buildProductDetailUrl(product.id)
           );
         }
+        reportBrowseHistory(product.id);
         window.scrollTo(0, 0);
       }
 
@@ -4548,6 +5789,7 @@
         const target = canAccessView(view) ? view : "buyer";
         const leavingProductDetail = state.view === "product-detail" && target !== "product-detail";
         const leavingCashier = state.view === "cashier" && target !== "cashier";
+        const leavingProfile = state.view === "profile" && target !== "profile";
         state.view = target;
         document.querySelectorAll("[data-view-panel]").forEach(function (panel) {
           panel.classList.toggle("hidden", panel.dataset.viewPanel !== target);
@@ -4576,6 +5818,12 @@
           state.cashierPaymentsRequestSeq += 1;
           replaceCashierUrl(null);
         }
+        if (leavingProfile && target !== "product-detail" && target !== "cashier") {
+          replaceProfileUrl(null);
+        }
+        if (target === "profile") {
+          renderProfile();
+        }
         if (target === "ops") {
           loadOps();
         }
@@ -4593,6 +5841,38 @@
         byId("auth-close-btn").addEventListener("click", function () { closeAuthModal(); });
         byId("guest-browse-btn").addEventListener("click", enterGuestMode);
         byId("logout-btn").addEventListener("click", logout);
+        byId("auth-status").addEventListener("click", function () {
+          if (state.token && state.user) {
+            openProfileTab("orders");
+          }
+        });
+        byId("profile-login-btn").addEventListener("click", function () { openAuthModal("login"); });
+        document.querySelectorAll("[data-profile-tab]").forEach(function (button) {
+          button.addEventListener("click", function () {
+            openProfileTab(button.dataset.profileTab || "orders");
+          });
+        });
+        document.querySelectorAll("[data-profile-coupon-status]").forEach(function (button) {
+          button.addEventListener("click", function () {
+            state.profileCouponStatus = button.dataset.profileCouponStatus || "ALL";
+            renderProfileCouponFilters();
+            loadProfileCoupons();
+          });
+        });
+        byId("profile-coupon-retry-btn").addEventListener("click", function () { loadProfileCoupons(); });
+        byId("profile-favorites-refresh-btn").addEventListener("click", function () { loadFavoriteCollection(); });
+        byId("profile-history-refresh-btn").addEventListener("click", function () { loadBrowseHistory(); });
+        byId("profile-history-clear-btn").addEventListener("click", function () { clearBrowseHistory(); });
+        byId("profile-address-add-btn").addEventListener("click", function () { openProfileAddressForm(null); });
+        byId("profile-address-cancel").addEventListener("click", closeProfileAddressForm);
+        byId("profile-address-form").addEventListener("submit", submitProfileAddressForm);
+        byId("profile-avatar-input").addEventListener("change", handleProfileAvatarSelected);
+        byId("profile-avatar-clear-btn").addEventListener("click", clearProfileAvatar);
+        byId("profile-nickname-form").addEventListener("submit", submitProfileNickname);
+        byId("profile-password-form").addEventListener("submit", submitProfilePassword);
+        byId("product-detail-favorite-btn").addEventListener("click", function () {
+          toggleFavorite(state.productDetail);
+        });
         document.querySelectorAll(".auth-tab").forEach(function (button) {
           button.addEventListener("click", function () { switchAuthTab(button.dataset.authTab); });
         });
@@ -4621,10 +5901,14 @@
             setAuth(data.access_token, data.user);
             showToast("注册成功：" + data.user.username, "success");
             closeAuthModal(true);
-            if (state.view !== "product-detail") {
+            const keepProfile = state.view === "profile";
+            if (!keepProfile && state.view !== "product-detail") {
               switchView(defaultView());
             }
             await refreshAll();
+            if (keepProfile) {
+              openProfileTab(state.profileTab, { pushHistory: false, scroll: false });
+            }
           } catch (error) {
             showToast("注册失败：" + error.message, "error");
           }
@@ -4747,6 +6031,11 @@
           sendChatMessage({ msg_type: "TEXT", content: content });
         });
         window.addEventListener("popstate", function () {
+          const profileTab = profileTabFromLocation();
+          if (profileTab) {
+            openProfileTab(profileTab, { pushHistory: false, scroll: false });
+            return;
+          }
           const cashierOrderId = cashierOrderIdFromLocation();
           if (cashierOrderId) {
             loadCashierOrder(cashierOrderId, { pushHistory: false });
@@ -4757,7 +6046,7 @@
             loadProductDetail(productId);
             return;
           }
-          if (state.view === "product-detail" || state.view === "cashier") {
+          if (state.view === "product-detail" || state.view === "cashier" || state.view === "profile") {
             switchView("buyer");
           }
         });
@@ -4801,6 +6090,12 @@
         });
         byId("mobile-nav-cart").addEventListener("click", function () {
           byId("cart-toggle-btn").click();
+        });
+        byId("mobile-nav-profile").addEventListener("click", function () {
+          openProfileTab("orders");
+          if (!state.token) {
+            openAuthModal("login");
+          }
         });
         byId("mobile-nav-merchant").addEventListener("click", function () {
           switchView("merchant");
@@ -4847,7 +6142,7 @@
         });
         byId("address-form").addEventListener("submit", submitAddressForm);
         byId("orders-refresh-btn").addEventListener("click", function () { loadOrders(); });
-        byId("cashier-back-btn").addEventListener("click", function () { switchView("buyer"); });
+        byId("cashier-back-btn").addEventListener("click", function () { openProfileTab("orders"); });
         document.querySelectorAll("input[name='cashier-channel']").forEach(function (input) {
           input.addEventListener("change", function () {
             if (!input.checked) {
@@ -4861,11 +6156,7 @@
         byId("cashier-pay-fail-btn").addEventListener("click", function () { simulateCashierPayment("FAILED"); });
         byId("cashier-replay-btn").addEventListener("click", function () { replayCashierCallback(); });
         byId("cashier-view-orders-btn").addEventListener("click", function () {
-          switchView("buyer");
-          const ordersSection = byId("orders-section");
-          if (ordersSection) {
-            ordersSection.scrollIntoView({ behavior: "smooth", block: "start" });
-          }
+          openProfileTab("orders");
         });
         byId("cashier-continue-shopping-btn").addEventListener("click", function () {
           switchView("buyer");
@@ -4943,9 +6234,12 @@
         startChatSocket();
         switchView(defaultView());
         refreshAll();
+        const initialProfileTab = profileTabFromLocation();
         const initialCashierOrderId = cashierOrderIdFromLocation();
         const initialProductId = productIdFromLocation();
-        if (initialCashierOrderId) {
+        if (initialProfileTab) {
+          openProfileTab(initialProfileTab, { pushHistory: false });
+        } else if (initialCashierOrderId) {
           loadCashierOrder(initialCashierOrderId, { pushHistory: false });
         } else if (initialProductId) {
           loadProductDetail(initialProductId);

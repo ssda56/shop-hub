@@ -13,6 +13,8 @@ POSITIVE_ID_PATTERN = r"^[1-9][0-9]*$"
 PositiveId = Annotated[str, Field(pattern=POSITIVE_ID_PATTERN)]
 PRODUCT_IMAGE_URL_PATTERN = r"^/uploads/products/[a-f0-9]{32}\.(png|jpg|webp)$"
 ProductImageUrl = Annotated[str, Field(max_length=255, pattern=PRODUCT_IMAGE_URL_PATTERN)]
+AVATAR_IMAGE_URL_PATTERN = r"^/uploads/avatars/[a-f0-9]{32}\.(png|jpg|webp)$"
+AvatarImageUrl = Annotated[str, Field(max_length=255, pattern=AVATAR_IMAGE_URL_PATTERN)]
 PaymentChannel = Literal["ALIPAY", "WECHAT", "MOCK_CARD"]
 ProductCategory = Literal["PERIPHERALS", "DISPLAY", "AUDIO", "CHARGING", "ACCESSORIES"]
 ProductSort = Literal["comprehensive", "sales_desc", "price_asc", "price_desc"]
@@ -35,12 +37,69 @@ class UserProfile(BaseModel):
     username: str
     role: UserRole
     shop_number: str | None = None
+    nickname: str | None = None
+    avatar_url: AvatarImageUrl | None = None
 
 
 class AuthTokenResponse(BaseModel):
     access_token: str
     token_type: Literal["bearer"] = "bearer"
     user: UserProfile
+
+
+class ProfileUpdateRequest(BaseModel):
+    nickname: str | None = Field(default=None, min_length=1, max_length=64)
+    avatar_url: AvatarImageUrl | None = None
+
+
+class AvatarUploadResponse(BaseModel):
+    avatar_url: AvatarImageUrl
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(..., min_length=6, max_length=128)
+
+    @model_validator(mode="after")
+    def validate_new_password_differs(self) -> Self:
+        if self.new_password == self.current_password:
+            raise ValueError("new password must differ from current password")
+        return self
+
+
+CouponWalletStatus = Literal["ALL", "UNUSED", "LOCKED", "USED", "EXPIRED"]
+CouponItemStatus = Literal["UNUSED", "LOCKED", "USED", "EXPIRED"]
+
+
+class CouponWalletItem(BaseModel):
+    coupon_id: str
+    template_id: str = ""
+    shop_number: str = ""
+    order_id: str = ""
+    name: str = ""
+    coupon_type: int | str | None = None
+    threshold_amount: Decimal = Decimal("0.00")
+    discount_amount: Decimal = Decimal("0.00")
+    discount_rate: Decimal | None = None
+    status: CouponItemStatus
+    valid_start_time: datetime | None = None
+    valid_end_time: datetime | None = None
+    claimed_at: datetime | None = None
+
+
+class CouponWalletCounts(BaseModel):
+    unused: int = 0
+    locked: int = 0
+    used: int = 0
+    expired: int = 0
+
+
+class CouponWalletResponse(BaseModel):
+    items: list[CouponWalletItem]
+    counts: CouponWalletCounts
+    degraded: bool = False
+    error_message: str | None = None
+    coupon_center_url: str
 
 
 class PublicConfigResponse(BaseModel):
@@ -54,6 +113,15 @@ class AddressCreateRequest(BaseModel):
     city: str = Field(..., min_length=1, max_length=64)
     detail: str = Field(..., min_length=1, max_length=255)
     is_default: bool = False
+
+
+class AddressUpdateRequest(BaseModel):
+    receiver_name: str | None = Field(default=None, min_length=1, max_length=64)
+    phone: str | None = Field(default=None, min_length=5, max_length=32)
+    province: str | None = Field(default=None, min_length=1, max_length=64)
+    city: str | None = Field(default=None, min_length=1, max_length=64)
+    detail: str | None = Field(default=None, min_length=1, max_length=255)
+    is_default: bool | None = None
 
 
 class AddressResponse(BaseModel):
@@ -122,6 +190,14 @@ class CatalogProductsResponse(BaseModel):
 
 class ProductImageUploadResponse(BaseModel):
     image_url: ProductImageUrl
+
+
+class FavoriteItemResponse(ProductResponse):
+    favorite_created_at: datetime
+
+
+class BrowseHistoryItemResponse(ProductResponse):
+    viewed_at: datetime
 
 
 class CartItemUpsertRequest(BaseModel):

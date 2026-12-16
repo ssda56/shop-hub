@@ -14,7 +14,7 @@ from app.api.deps import get_db_session
 from app.api.routes import router
 from app.core.config import Settings
 from app.core.security import UserRole, create_access_token
-from app.models import Product
+from app.models import Product, User
 from app.schemas import (
     ProductCreateRequest,
     ProductUpdateRequest,
@@ -36,6 +36,31 @@ def image_settings(tmp_path: Path) -> Settings:
         max_image_size_mb=1,
         enable_background_sweepers=False,
     )
+
+
+@pytest.fixture(autouse=True)
+async def _seed_image_auth_users(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async with session_factory() as session:
+        session.add_all(
+            [
+                User(
+                    id=9001,
+                    username="image_merchant",
+                    password_hash="x",
+                    role="MERCHANT",
+                    shop_number=10001,
+                ),
+                User(
+                    id=1001,
+                    username="image_buyer",
+                    password_hash="x",
+                    role="BUYER",
+                ),
+            ]
+        )
+        await session.commit()
 
 
 def _merchant_token(settings: Settings) -> str:

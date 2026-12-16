@@ -3,6 +3,7 @@
 from app.models.base import Base
 from app.models.entities import (
     Address,
+    BrowseHistory,
     CartItem,
     ChatConversation,
     ChatMessage,
@@ -13,11 +14,13 @@ from app.models.entities import (
     Product,
     Refund,
     User,
+    UserFavorite,
 )
 
 __all__ = [
     "Address",
     "Base",
+    "BrowseHistory",
     "CartItem",
     "ChatConversation",
     "ChatMessage",
@@ -28,4 +31,5 @@ __all__ = [
     "Product",
     "Refund",
     "User",
+    "UserFavorite",
 ]

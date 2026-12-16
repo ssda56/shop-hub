@@ -31,7 +31,38 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(16), nullable=False, default="BUYER")
     shop_number: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
+    nickname: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    avatar_url: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    token_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now_mysql_naive)
+
+
+class UserFavorite(Base):
+    __tablename__ = "t_user_favorite"
+    __table_args__ = (
+        UniqueConstraint("user_id", "product_id", name="uk_favorite_user_product"),
+        Index("idx_favorite_user_created", "user_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(AutoBigInt, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    product_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now_mysql_naive)
+
+
+class BrowseHistory(Base):
+    __tablename__ = "t_browse_history"
+    __table_args__ = (
+        UniqueConstraint("user_id", "product_id", name="uk_browse_user_product"),
+        Index("idx_browse_user_viewed", "user_id", "viewed_at"),
+    )
+
+    id: Mapped[int] = mapped_column(AutoBigInt, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    product_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    viewed_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now_mysql_naive)
 
 
 class Address(Base):

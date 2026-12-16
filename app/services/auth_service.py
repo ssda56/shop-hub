@@ -1,6 +1,6 @@
 """User registration, login, and role validation service."""
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,7 +14,14 @@ from app.core.security import (
     verify_password,
 )
 from app.models import User
-from app.schemas import AuthTokenResponse, LoginRequest, RegisterRequest, UserProfile
+from app.schemas import (
+    AuthTokenResponse,
+    LoginRequest,
+    PasswordChangeRequest,
+    ProfileUpdateRequest,
+    RegisterRequest,
+    UserProfile,
+)
 
 logger = get_logger(__name__)
 
@@ -66,6 +73,83 @@ class AuthService:
         logger.info("auth_logged_in", user_id=user.id, role=user.role)
         return self._token_response(user)
 
+    async def get_me(self, session: AsyncSession, *, user_id: int) -> UserProfile:
+        """Return the current account profile with optional nickname and avatar."""
+        user = await session.get(User, user_id)
+        if user is None:
+            raise AuthError("user not found")
+        return self._profile_response(user)
+
+    async def update_profile(
+        self, session: AsyncSession, *, user_id: int, req: ProfileUpdateRequest
+    ) -> UserProfile:
+        """Patch nickname/avatar only when explicitly present, including explicit null."""
+        user = await session.get(User, user_id)
+        if user is None:
+            raise AuthError("user not found")
+        fields = req.model_fields_set
+        if "nickname" in fields:
+            user.nickname = req.nickname
+        if "avatar_url" in fields:
+            user.avatar_url = req.avatar_url
+        try:
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
+        await session.refresh(user)
+        logger.info("auth_profile_updated", user_id=user_id)
+        return self._profile_response(user)
+
+    async def update_avatar(
+        self, session: AsyncSession, *, user_id: int, avatar_url: str
+    ) -> UserProfile:
+        """Persist an already validated uploaded avatar URL to the current user."""
+        user = await session.get(User, user_id)
+        if user is None:
+            raise AuthError("user not found")
+        user.avatar_url = avatar_url
+        try:
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
+        await session.refresh(user)
+        logger.info("auth_avatar_updated", user_id=user_id)
+        return self._profile_response(user)
+
+    async def change_password(
+        self, session: AsyncSession, *, user_id: int, req: PasswordChangeRequest
+    ) -> AuthTokenResponse:
+        """Verify the old Argon2 hash, rotate password/version, and issue a fresh token."""
+        user = await session.get(User, user_id)
+        if user is None:
+            raise AuthError("user not found")
+        if not verify_password(req.current_password, user.password_hash):
+            raise AuthError("current password is incorrect")
+        try:
+            await session.execute(
+                update(User)
+                .where(User.id == user_id)
+                .values(
+                    password_hash=hash_password(req.new_password),
+                    token_version=User.token_version + 1,
+                )
+            )
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
+        refreshed = await session.get(User, user_id, populate_existing=True)
+        if refreshed is None:
+            raise AuthError("user not found")
+        logger.info(
+            "auth_password_changed",
+            user_id=user_id,
+            token_version=refreshed.token_version,
+        )
+        return self._token_response(refreshed)
+
     def _token_response(self, user: User) -> AuthTokenResponse:
         role = UserRole(user.role)
         token = create_access_token(
@@ -73,12 +157,19 @@ class AuthService:
             username=user.username,
             role=role,
             shop_number=user.shop_number,
+            token_version=user.token_version,
             settings=self._settings,
         )
-        profile = UserProfile(
+        profile = self._profile_response(user)
+        return AuthTokenResponse(access_token=token, user=profile)
+
+    @staticmethod
+    def _profile_response(user: User) -> UserProfile:
+        return UserProfile(
             user_id=str(user.id),
             username=user.username,
-            role=role,
+            role=UserRole(user.role),
             shop_number=str(user.shop_number) if user.shop_number is not None else None,
+            nickname=user.nickname,
+            avatar_url=user.avatar_url,
         )
-        return AuthTokenResponse(access_token=token, user=profile)

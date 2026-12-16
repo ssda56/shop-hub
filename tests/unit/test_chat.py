@@ -380,6 +380,16 @@ def _build_chat_test_app(settings: Settings, db_path: Path) -> FastAPI:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
         db = DatabaseManager(settings, engine=engine)
+        async with db.sessionmaker() as session:
+            session.add(
+                User(
+                    id=9003,
+                    username="ws_admin",
+                    password_hash="x",
+                    role="ADMIN",
+                )
+            )
+            await session.commit()
         broker = ChatBroker(settings)
         app.state.settings = settings
         app.state.db = db

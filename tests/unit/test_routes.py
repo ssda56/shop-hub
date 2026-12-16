@@ -4,6 +4,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 import httpx
+import pytest
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
@@ -20,6 +21,37 @@ from app.services.background_tasks import BackgroundSweepers
 from app.services.catalog_service import CatalogService
 from app.services.order_service import OrderService
 from tests.unit.coupon_stub import CouponStub
+
+
+@pytest.fixture(autouse=True)
+async def _seed_route_token_users(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async with session_factory() as session:
+        session.add_all(
+            [
+                User(
+                    id=9001,
+                    username="route_merchant",
+                    password_hash="x",
+                    role="MERCHANT",
+                    shop_number=10001,
+                ),
+                User(
+                    id=9002,
+                    username="route_user_9002",
+                    password_hash="x",
+                    role="BUYER",
+                ),
+                User(
+                    id=9003,
+                    username="route_admin",
+                    password_hash="x",
+                    role="ADMIN",
+                ),
+            ]
+        )
+        await session.commit()
 
 
 def _build_app(

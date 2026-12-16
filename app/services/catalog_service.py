@@ -15,6 +15,7 @@ from app.models.base import now_mysql_naive
 from app.schemas import (
     AddressCreateRequest,
     AddressResponse,
+    AddressUpdateRequest,
     CartItemResponse,
     CartItemUpsertRequest,
     CatalogCategoryFacet,
@@ -545,3 +546,46 @@ class CatalogService:
         await session.refresh(address)
         logger.info("catalog_default_address_switched", user_id=user_id, address_id=address_id)
         return _address_response(address)
+
+    async def update_address(
+        self,
+        session: AsyncSession,
+        *,
+        user_id: int,
+        address_id: int,
+        req: AddressUpdateRequest,
+    ) -> AddressResponse:
+        """Patch one owned address; setting default clears the previous default atomically."""
+        address = await session.get(Address, address_id)
+        if address is None or address.user_id != user_id:
+            raise ResourceNotFoundError("address not found")
+        updates = req.model_dump(exclude_unset=True, exclude_none=True)
+        try:
+            if updates.get("is_default") is True:
+                await session.execute(
+                    update(Address)
+                    .where(Address.user_id == user_id, Address.is_default.is_(True))
+                    .values(is_default=False)
+                )
+            for field, value in updates.items():
+                setattr(address, field, value)
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
+        await session.refresh(address)
+        logger.info("catalog_address_updated", user_id=user_id, address_id=address_id)
+        return _address_response(address)
+
+    async def delete_address(self, session: AsyncSession, *, user_id: int, address_id: int) -> None:
+        """Delete one owned address idempotently."""
+        address = await session.get(Address, address_id)
+        if address is None or address.user_id != user_id:
+            raise ResourceNotFoundError("address not found")
+        try:
+            await session.delete(address)
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
+        logger.info("catalog_address_deleted", user_id=user_id, address_id=address_id)

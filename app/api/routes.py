@@ -27,7 +27,10 @@ from app.schemas import (
     POSITIVE_ID_PATTERN,
     AddressCreateRequest,
     AddressResponse,
+    AddressUpdateRequest,
     AuthTokenResponse,
+    AvatarUploadResponse,
+    BrowseHistoryItemResponse,
     CartItemResponse,
     CartItemUpsertRequest,
     CatalogProductsResponse,
@@ -38,12 +41,16 @@ from app.schemas import (
     ChatWsTicketResponse,
     CheckoutPreviewRequest,
     CheckoutPreviewResponse,
+    CouponWalletResponse,
+    CouponWalletStatus,
+    FavoriteItemResponse,
     LoginRequest,
     OpsStatusResponse,
     OrderCreateRequest,
     OrderResponse,
     OrderShipRequest,
     OutboxEventResponse,
+    PasswordChangeRequest,
     PaymentCallbackRequest,
     PaymentCallbackResponse,
     PaymentCreateRequest,
@@ -54,11 +61,13 @@ from app.schemas import (
     ProductResponse,
     ProductSort,
     ProductUpdateRequest,
+    ProfileUpdateRequest,
     PublicConfigResponse,
     RefundCreateRequest,
     RefundDecisionRequest,
     RefundResponse,
     RegisterRequest,
+    UserProfile,
 )
 from app.services.auth_service import AuthConflictError
 from app.services.catalog_service import ForbiddenActionError, ResourceNotFoundError
@@ -154,6 +163,181 @@ async def login(
         return await request.app.state.auth_service.login(session, req)
     except AuthError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+
+@router.get("/me", response_model=UserProfile)
+async def get_me(
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> UserProfile:
+    try:
+        return await request.app.state.auth_service.get_me(session, user_id=user.user_id)
+    except AuthError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+
+@router.patch("/me/profile", response_model=UserProfile)
+async def update_my_profile(
+    req: ProfileUpdateRequest,
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> UserProfile:
+    try:
+        return await request.app.state.auth_service.update_profile(
+            session, user_id=user.user_id, req=req
+        )
+    except AuthError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+
+@router.post("/me/avatar", response_model=AvatarUploadResponse)
+async def upload_my_avatar(
+    request: Request,
+    file: Annotated[UploadFile, File(...)],
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> AvatarUploadResponse:
+    settings = request.app.state.settings
+    max_bytes = settings.max_image_size_mb * 1024 * 1024
+    try:
+        data = await _read_upload_limited(file, max_bytes)
+    finally:
+        await file.close()
+    extension = _detect_image_extension(data)
+    if extension is None:
+        raise HTTPException(status_code=422, detail="unsupported or invalid image content")
+    avatars_dir = settings.upload_dir / "avatars"
+    avatars_dir.mkdir(parents=True, exist_ok=True)
+    filename = f"{uuid4().hex}.{extension}"
+    await asyncio.to_thread((avatars_dir / filename).write_bytes, data)
+    avatar_url = f"/uploads/avatars/{filename}"
+    try:
+        await request.app.state.auth_service.update_avatar(
+            session, user_id=user.user_id, avatar_url=avatar_url
+        )
+    except AuthError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    logger.info(
+        "avatar_uploaded",
+        filename=filename,
+        size=len(data),
+        user_id=user.user_id,
+    )
+    return AvatarUploadResponse(avatar_url=avatar_url)
+
+
+@router.post("/me/password", response_model=AuthTokenResponse)
+async def change_my_password(
+    req: PasswordChangeRequest,
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> AuthTokenResponse:
+    try:
+        return await request.app.state.auth_service.change_password(
+            session, user_id=user.user_id, req=req
+        )
+    except AuthError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/me/coupons", response_model=CouponWalletResponse)
+async def get_my_coupons(
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    status: CouponWalletStatus = "ALL",
+    shop_number: Annotated[str | None, Query(pattern=POSITIVE_ID_PATTERN)] = None,
+) -> CouponWalletResponse:
+    shop_id = int(shop_number) if shop_number is not None else None
+    return await request.app.state.profile_service.get_coupon_wallet(
+        user_id=user.user_id, status=status, shop_number=shop_id
+    )
+
+
+@router.get("/me/favorites", response_model=list[FavoriteItemResponse])
+async def list_my_favorites(
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> list[FavoriteItemResponse]:
+    return await request.app.state.profile_service.list_favorites(session, user_id=user.user_id)
+
+
+@router.post("/me/favorites/{product_id}", response_model=FavoriteItemResponse)
+async def add_my_favorite(
+    product_id: PositivePathId,
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> FavoriteItemResponse:
+    try:
+        return await request.app.state.profile_service.add_favorite(
+            session, user_id=user.user_id, product_id=int(product_id)
+        )
+    except ResourceNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.delete("/me/favorites/{product_id}", status_code=204)
+async def remove_my_favorite(
+    product_id: PositivePathId,
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> None:
+    await request.app.state.profile_service.remove_favorite(
+        session, user_id=user.user_id, product_id=int(product_id)
+    )
+
+
+@router.get("/me/browse-history", response_model=list[BrowseHistoryItemResponse])
+async def list_my_browse_history(
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    limit: Annotated[int, Query(ge=1, le=50)] = 30,
+) -> list[BrowseHistoryItemResponse]:
+    return await request.app.state.profile_service.list_browse_history(
+        session, user_id=user.user_id, limit=limit
+    )
+
+
+@router.post("/me/browse-history/{product_id}", response_model=BrowseHistoryItemResponse)
+async def record_my_browse_history(
+    product_id: PositivePathId,
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> BrowseHistoryItemResponse:
+    try:
+        return await request.app.state.profile_service.record_browse_history(
+            session, user_id=user.user_id, product_id=int(product_id)
+        )
+    except ResourceNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.delete("/me/browse-history", status_code=204)
+async def clear_my_browse_history(
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> None:
+    await request.app.state.profile_service.clear_browse_history(session, user_id=user.user_id)
+
+
+@router.delete("/me/browse-history/{product_id}", status_code=204)
+async def delete_my_browse_history(
+    product_id: PositivePathId,
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> None:
+    await request.app.state.profile_service.delete_browse_history_item(
+        session, user_id=user.user_id, product_id=int(product_id)
+    )
 
 
 @router.get("/products", response_model=list[ProductResponse])
@@ -355,6 +539,37 @@ async def set_default_address(
 ) -> AddressResponse:
     try:
         return await request.app.state.catalog_service.set_default_address(
+            session, user_id=user.user_id, address_id=int(address_id)
+        )
+    except ResourceNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.patch("/addresses/{address_id}", response_model=AddressResponse)
+async def update_address(
+    address_id: PositivePathId,
+    req: AddressUpdateRequest,
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> AddressResponse:
+    try:
+        return await request.app.state.catalog_service.update_address(
+            session, user_id=user.user_id, address_id=int(address_id), req=req
+        )
+    except ResourceNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.delete("/addresses/{address_id}", status_code=204)
+async def delete_address(
+    address_id: PositivePathId,
+    request: Request,
+    user: Annotated[TokenPayload, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> None:
+    try:
+        await request.app.state.catalog_service.delete_address(
             session, user_id=user.user_id, address_id=int(address_id)
         )
     except ResourceNotFoundError as exc:

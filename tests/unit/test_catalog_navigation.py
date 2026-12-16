@@ -629,6 +629,17 @@ async def test_merchant_product_routes_create_and_update_category(
     sqlite_engine: AsyncEngine,
     test_settings: Settings,
 ) -> None:
+    async with session_factory() as session:
+        session.add(
+            User(
+                id=9101,
+                username="category_merchant",
+                password_hash="x",
+                role="MERCHANT",
+                shop_number=10001,
+            )
+        )
+        await session.commit()
     app = _build_app(session_factory, sqlite_engine, test_settings, CouponStub())
     token = create_access_token(
         user_id=9101,
