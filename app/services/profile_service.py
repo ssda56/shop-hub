@@ -64,7 +64,7 @@ class ProfileService:
             )
 
         scoped_items = (
-            [item for item in items if item.shop_number == str(shop_number)]
+            [item for item in items if item.shop_number in {"0", str(shop_number)}]
             if shop_number is not None
             else items
         )

@@ -2391,7 +2391,14 @@
         const header = createEl("div", "flex flex-wrap items-start justify-between gap-2");
         const heading = createEl("div", "min-w-0 flex-1");
         heading.appendChild(createEl("h3", "break-words text-sm font-bold text-ink", coupon.name || "优惠券 #" + coupon.coupon_id));
-        heading.appendChild(createEl("div", "mt-1 break-all text-[11px] text-muted", "店铺 #" + (coupon.shop_number || "—") + " · 券号 " + (coupon.coupon_id || "—")));
+        const subMeta = createEl("div", "mt-1 flex flex-wrap items-center gap-1.5 break-all text-[11px] text-muted");
+        if (String(coupon.shop_number) === "0") {
+          subMeta.appendChild(createEl("span", "inline-flex shrink-0 items-center rounded-full bg-deal px-2 py-0.5 text-[10px] font-semibold text-white", "全平台通用"));
+        } else {
+          subMeta.appendChild(createEl("span", "", "店铺 #" + (coupon.shop_number || "—")));
+        }
+        subMeta.appendChild(createEl("span", "", "· 券号 " + (coupon.coupon_id || "—")));
+        heading.appendChild(subMeta);
         header.appendChild(heading);
         const statusStyles = {
           UNUSED: "border-[#BBF7D0] bg-[#F0FDF4] text-success",
