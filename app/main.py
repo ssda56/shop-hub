@@ -92,7 +92,10 @@ def create_app() -> FastAPI:
 
         @app.get("/", include_in_schema=False)
         async def dashboard_index() -> FileResponse:
-            return FileResponse(WEB_DIR / "index.html")
+            return FileResponse(
+                WEB_DIR / "index.html",
+                headers={"Cache-Control": "no-cache"},
+            )
 
     return app
 

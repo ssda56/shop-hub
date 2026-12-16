@@ -59,6 +59,15 @@ def test_web_index_removes_demo_shortcuts_and_has_guest_portal() -> None:
     assert "shophub.guest" in html
 
 
+def test_web_index_has_mobile_search_and_guards_guest_coupon_access() -> None:
+    html = (REPO_ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    assert "innerHTML" not in html
+    assert "mobile-search-overlay" in html
+    assert "shophub.searchHistory" in html
+    assert "游客模式仅支持浏览，领券请先登录或注册" in html
+    assert "请使用买家账号领券" in html
+
+
 def test_coupon_public_url_validation_and_normalization() -> None:
     https = Settings(coupon_public_url="  https://coupon.thejobpolicy.dev/  ")
     assert https.coupon_public_url == "https://coupon.thejobpolicy.dev"
