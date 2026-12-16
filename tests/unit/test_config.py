@@ -54,9 +54,31 @@ def test_web_index_removes_demo_shortcuts_and_has_guest_portal() -> None:
     assert "innerHTML" not in html
     assert "demo-buyer-btn" not in html
     assert "demo-merchant-btn" not in html
-    assert "DEMO_PASSWORD" not in html
     assert "guest-browse-btn" in html
     assert "shophub.guest" in html
+
+    assert 'id="auth-demo-quickfill"' in html
+    assert "演示账号快捷填入（不含管理员）" in html
+    assert "点选后自动填入账号密码，点击上方“登录”即可体验" in html
+    assert 'id="login-submit-btn"' in html
+    assert html.count('data-demo-username="') == 5
+    for username, label in (
+        ("buyer_demo", "买家演示"),
+        ("merchant_demo", "旗舰店 #10001"),
+        ("merchant_display", "显示店 #10002"),
+        ("merchant_audio", "音频店 #10003"),
+        ("merchant_power", "快充店 #10004"),
+    ):
+        assert f'data-demo-quickfill data-demo-username="{username}"' in html
+        assert f'data-demo-label="{label}"' in html
+    assert "admin_demo" not in html
+
+    assert 'byId("auth-demo-quickfill").classList.toggle("hidden", !isLogin);' in html
+    assert 'const DEMO_QUICKFILL_PASSWORD = "demo123456";' in html
+    assert 'byId("login-username").value = username;' in html
+    assert 'byId("login-password").value = DEMO_QUICKFILL_PASSWORD;' in html
+    assert 'byId("login-submit-btn").focus();' in html
+    assert 'showToast("已填入 " + label + "，点击「登录」即可体验", "info");' in html
 
 
 def test_web_index_has_mobile_search_and_guards_guest_coupon_access() -> None:
