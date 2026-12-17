@@ -947,15 +947,15 @@
   </div>
 
   <div id="cart-overlay" class="fixed inset-0 z-40 hidden bg-black/30"></div>
-  <aside id="cart-drawer" class="fixed right-0 top-0 z-50 flex h-[100dvh] w-full max-w-xl translate-x-full flex-col border-l border-line bg-white shadow-2xl transition-transform duration-[250ms] ease-[cubic-bezier(0.3,0,0,1)]" aria-label="购物车与结算">
-    <div class="flex items-center justify-between border-b border-line px-5 py-4">
+  <aside id="cart-drawer" class="fixed inset-y-0 right-0 z-50 flex h-[100dvh] w-full max-w-xl translate-x-full flex-col overflow-hidden border-l border-line bg-white shadow-2xl transition-transform duration-[250ms] ease-[cubic-bezier(0.3,0,0,1)]" aria-label="购物车与结算">
+    <div class="flex shrink-0 items-center justify-between border-b border-line px-5 py-4">
       <div>
         <h2 class="text-lg font-bold text-ink">购物车与结算</h2>
         <p class="text-xs text-muted">按店铺分组 · 实时试算优惠券</p>
       </div>
       <button id="cart-close-btn" type="button" class="flex h-9 w-9 items-center justify-center rounded-full bg-surface text-lg text-ink token-transition hover:bg-line" aria-label="关闭购物车">✕</button>
     </div>
-    <div class="scrollbar-thin flex-1 space-y-4 overflow-y-auto px-5 py-4" style="padding-bottom: calc(1rem + env(safe-area-inset-bottom));">
+    <div class="scrollbar-thin min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4" style="-webkit-overflow-scrolling: touch; padding-bottom: calc(1rem + env(safe-area-inset-bottom));">
       <section class="rounded-2xl border border-line bg-surface p-4">
         <div class="flex items-center justify-between">
           <h3 class="text-sm font-bold text-ink">收货地址</h3>
@@ -994,26 +994,26 @@
   </aside>
 
   <div id="chat-overlay" class="fixed inset-0 z-40 hidden bg-black/30"></div>
-  <aside id="chat-drawer" class="fixed right-0 top-0 z-50 flex h-[100dvh] w-full max-w-2xl translate-x-full flex-col border-l border-line bg-white shadow-2xl transition-transform duration-[250ms] ease-[cubic-bezier(0.3,0,0,1)]" aria-label="在线客服">
-    <div class="flex items-center justify-between border-b border-line px-5 py-4">
+  <aside id="chat-drawer" class="fixed inset-y-0 right-0 z-50 flex h-[100dvh] w-full max-w-2xl translate-x-full flex-col overflow-hidden border-l border-line bg-white shadow-2xl transition-transform duration-[250ms] ease-[cubic-bezier(0.3,0,0,1)]" aria-label="在线客服">
+    <div class="flex shrink-0 items-center justify-between border-b border-line px-5 py-4">
       <div>
         <h2 class="text-lg font-bold text-ink">在线客服</h2>
         <p class="text-xs text-muted">与商家实时沟通，支持发送订单卡片</p>
       </div>
       <button id="chat-close-btn" type="button" class="flex h-9 w-9 items-center justify-center rounded-full bg-surface text-lg text-ink token-transition hover:bg-line" aria-label="关闭客服">✕</button>
     </div>
-    <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden px-5 py-4 sm:flex-row">
+    <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-4 py-3 sm:flex-row sm:gap-4 sm:px-5 sm:py-4">
       <div class="flex min-h-0 shrink-0 flex-col">
         <div class="text-xs font-semibold text-muted">我的会话</div>
         <div id="buyer-chat-conversations" class="scrollbar-thin mt-2 flex min-h-0 shrink-0 gap-2 overflow-x-auto pb-1 sm:w-40 sm:flex-1 sm:flex-col sm:overflow-x-hidden sm:overflow-y-auto"></div>
       </div>
-      <div class="flex min-w-0 flex-1 flex-col rounded-2xl border border-line">
-        <div id="buyer-chat-header" class="border-b border-line px-4 py-3 text-sm font-semibold text-ink">请选择会话</div>
-        <div id="buyer-chat-messages" class="scrollbar-thin flex-1 space-y-3 overflow-y-auto overflow-x-hidden px-4 py-3"></div>
-        <div id="buyer-chat-order-wrap" class="hidden px-4 pb-2">
+      <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line">
+        <div id="buyer-chat-header" class="shrink-0 border-b border-line px-4 py-3 text-sm font-semibold text-ink">请选择会话</div>
+        <div id="buyer-chat-messages" class="scrollbar-thin min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-3" style="-webkit-overflow-scrolling: touch;"></div>
+        <div id="buyer-chat-order-wrap" class="hidden shrink-0 px-4 pb-2">
           <button id="buyer-chat-order-btn" type="button" class="w-full rounded-full border border-line px-3 py-2 text-xs font-medium text-ink token-transition hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-60">发送此订单卡片</button>
         </div>
-        <div id="buyer-chat-product-wrap" class="hidden border-t border-line bg-[#F8FAFF] px-4 py-2">
+        <div id="buyer-chat-product-wrap" class="hidden shrink-0 border-t border-line bg-[#F8FAFF] px-4 py-2">
           <div class="flex items-center justify-between gap-3">
             <div class="min-w-0">
               <div class="text-[10px] font-semibold text-muted">当前咨询商品</div>
@@ -1025,7 +1025,7 @@
             <button id="buyer-chat-product-btn" type="button" class="shrink-0 rounded-full border border-brand bg-white px-3 py-1.5 text-[11px] font-semibold text-brand token-transition hover:bg-[#EEF2FF] disabled:cursor-not-allowed disabled:opacity-60">发送商品咨询</button>
           </div>
         </div>
-        <div id="buyer-chat-form-wrap" class="hidden border-t border-line p-3" style="padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));">
+        <div id="buyer-chat-form-wrap" class="hidden shrink-0 border-t border-line p-3" style="padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));">
           <form id="buyer-chat-form" class="flex items-center gap-2">
             <input id="buyer-chat-input" type="text" maxlength="1000" placeholder="输入消息，Enter 发送…" class="w-full rounded-full border border-line px-4 py-2 text-base sm:text-sm text-ink outline-none focus:border-brand" autocomplete="off" />
             <button id="buyer-chat-send-btn" type="submit" class="shrink-0 rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white token-transition hover:bg-brandHover disabled:cursor-not-allowed disabled:opacity-60">发送</button>
@@ -1037,8 +1037,8 @@
 
   <!-- AI 智能导购与人工客服 #chat-drawer 独立，使用自己的 overlay / drawer / 状态 -->
   <div id="ai-overlay" class="fixed inset-0 z-[45] hidden bg-black/30"></div>
-  <aside id="ai-drawer" class="fixed right-0 top-0 z-[46] flex h-[100dvh] w-full max-w-lg translate-x-full flex-col border-l border-line bg-white shadow-2xl transition-transform duration-[250ms] ease-[cubic-bezier(0.3,0,0,1)]" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="ai-drawer-title">
-    <div class="flex items-center justify-between gap-2 border-b border-line bg-white px-4 py-3 sm:px-5" style="padding-top: calc(0.75rem + env(safe-area-inset-top));">
+  <aside id="ai-drawer" class="fixed inset-y-0 right-0 z-[46] flex h-[100dvh] w-full max-w-lg translate-x-full flex-col overflow-hidden border-l border-line bg-white shadow-2xl transition-transform duration-[250ms] ease-[cubic-bezier(0.3,0,0,1)]" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="ai-drawer-title">
+    <div class="flex shrink-0 items-center justify-between gap-2 border-b border-line bg-white px-4 py-3 sm:px-5" style="padding-top: calc(0.75rem + env(safe-area-inset-top));">
       <div class="min-w-0">
         <h2 id="ai-drawer-title" class="text-base font-bold text-ink sm:text-lg">AI 智能导购与售后助手</h2>
         <div class="mt-1 flex flex-wrap items-center gap-1.5">
@@ -1051,8 +1051,8 @@
         <button id="ai-close-btn" type="button" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface text-lg text-ink token-transition hover:bg-line" aria-label="关闭 AI 助手">✕</button>
       </div>
     </div>
-    <div id="ai-messages" class="scrollbar-thin min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden bg-[#F8FAFF] px-4 py-4 sm:px-5" role="log" aria-live="polite" aria-label="AI 对话记录"></div>
-    <form id="ai-form" class="border-t border-line bg-white p-3 sm:px-4" novalidate style="padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));">
+    <div id="ai-messages" class="scrollbar-thin min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden overscroll-contain bg-[#F8FAFF] px-4 py-4 sm:px-5" style="-webkit-overflow-scrolling: touch;" role="log" aria-live="polite" aria-label="AI 对话记录"></div>
+    <form id="ai-form" class="shrink-0 border-t border-line bg-white p-3 sm:px-4" novalidate style="padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));">
       <div class="flex items-end gap-2">
         <label class="sr-only" for="ai-input">向 AI 导购提问</label>
         <textarea id="ai-input" rows="1" maxlength="500" placeholder="问预算、品类、订单物流或可用优惠券…" autocomplete="off" class="min-h-[44px] min-w-0 flex-1 resize-none rounded-2xl border border-line bg-surface px-3 py-2.5 text-base sm:text-sm text-ink outline-none placeholder:text-muted focus:border-brand focus:bg-white"></textarea>
